@@ -17,8 +17,12 @@ export class Workspace implements AcoesWorkspace {
         if (nome.trim() === ""){
             throw new Error ("O nome do workspace não pode ser vazio.")
         }
+        if(professor.trim() === ""){
+            throw new Error ("O professor do workspace não pode ser vazio.");
+        }
         this.codigo = codigo.trim().toUpperCase();
         this.nome = nome.trim();
+        this.professor = professor.trim();
     }
 
     adicionarItem(item: AcoesItemAcademico): void {

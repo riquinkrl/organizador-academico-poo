@@ -32,6 +32,7 @@ const minusculo = new Workspace(" ads0304 ", "POO", "Prof");
 verificar("código é guardado sem espaços e em maiúsculas", minusculo.codigo === "ADS0304");
 minusculo.adicionarItem(new Lembrete("Aviso", "Teste", "ads0304", "Aviso"));
 verificar("item da mesma diciplina é aceito mesmo com caixa diferente", minusculo.listarItens().length === 1);
+verificar("professor vazio lança erro", lancaErro(() => new Workspace("ADS1", "POO", " ")));
 
 // 2. Workspace vazio
 console.log("\n--- Workspace vazio ---");

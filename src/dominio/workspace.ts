@@ -85,11 +85,23 @@ export class Workspace implements AcoesWorkspace {
     }
 
     ordenarPorPrazo(): Array<AcoesItemAcademico> {
-        return this.itens
-        .filter((item) => item.obterPrazo() !== undefined)
-        .sort((a,b) => a.obterPrazo()!.getTime() - b.obterPrazo()!.getTime());
+        return [...this.itens].sort(Workspace.compararPrazo);
     }
 
+    //método auxiliar
+    private static compararPrazo(
+        a: AcoesItemAcademico,
+        b: AcoesItemAcademico
+    ): number{
+        const prazoA = a.obterPrazo();
+        const prazoB = b.obterPrazo();
+
+        if (prazoA === undefined && prazoB === undefined) return 0;
+        if (prazoA === undefined) return 1;
+        if (prazoB === undefined) return -1;
+
+        return prazoA.getTime() - prazoB.getTime();
+    }
     ordenarPorDataCadastro(): Array<AcoesItemAcademico> {
         return [...this.itens].sort(
             (a,b) => a.getDataCriacao().getTime() -b.getDataCriacao().getTime()
@@ -97,9 +109,23 @@ export class Workspace implements AcoesWorkspace {
     }
 
     ordenarPorOrigem(): Array<AcoesItemAcademico> {
-        return this.itens
-        .filter((item) => item.obterOrigem() !== undefined)
-        .sort((a,b) => a.obterOrigem()!.localeCompare(b.obterOrigem()!));
+        return [...this.itens].sort((a,b) => {
+            const diferenca = Workspace.posicaoOrigem(a) - Workspace.posicaoOrigem(b);
+
+            if(diferenca !== 0){
+                return diferenca;
+            }
+            return Workspace.compararPrazo(a,b)
+        });
+    }
+
+    private static posicaoOrigem(item: AcoesItemAcademico): number {
+        const origem = item.obterOrigem();
+
+        if(origem === "PROFESSOR") return 0;
+        if(origem === "AUTOESTUDO") return 1;
+
+        return 2;
     }
 
     buscarPorTexto(termo: string): Array<AcoesItemAcademico>{

@@ -1,0 +1,201 @@
+
+{
+    "nome": "Estudante de exemplo",
+    "workspaces": [
+        {
+            "codigo": "POO0001",
+            "nome": "Programação Orientada a Objetos",
+            "professor": "Iallen Gábio",
+            "itens": [
+                {
+                    "tipo": "pratica",
+                    "titulo": "Exercício de Herança",
+                    "descricao": "Implementar classes utilizando herança",
+                    "workspaceId": "POO0001",
+                    "id": "POO-ATIVIDADE-001",
+                    "dataCriacao": "2026-11-14T10:00:00",
+                    "prazo": "2026-11-18T23:59:59",
+                    "origem": "PROFESSOR",
+                    "checklist": [
+                        {
+                            "descricao": "Criar a classe mãe",
+                            "feita": true
+                        },
+                        {
+                            "descricao": "Implementar a classe filha",
+                            "feita": true
+                        }
+                    ],
+                    "dataConclusao": "2026-11-18T18:00:00"
+                },
+                {
+                    "tipo": "grupo",
+                    "titulo": "Projeto Final de POO",
+                    "descricao": "Desenvolver um organizador acadêmico",
+                    "workspaceId": "POO0001",
+                    "dataLimite": "2026-12-10T23:59:00",
+                    "papelDoAluno": "Desenvolvimento da classe Estudante",
+                    "colegasDeEquipe": [
+                        "Colega 1",
+                        "Colega 2",
+                        "Colega 3"
+                    ],
+                    "origem": "PROFESSOR"
+                },
+                {
+                    "tipo": "lembrete",
+                    "titulo": "Revisar polimorfismo",
+                    "descricao": "Estudar para a avaliação",
+                    "workspaceId": "POO0001",
+                    "etiqueta": "Estudos",
+                    "dataAviso": "2026-12-01T09:00:00",
+                    "fixado": true
+                }
+            ]
+        },
+        {
+            "codigo": "ES0002",
+            "nome": "Engenharia de Software",
+            "professor": "Mayllon",
+            "itens": [
+                {
+                    "tipo": "pratica",
+                    "titulo": "Elaborar histórias de usuário",
+                    "descricao": "Criar histórias de usuário para um sistema de receitas",
+                    "workspaceId": "ES0002",
+                    "prazo": "2026-11-27T23:59:00",
+                    "origem": "PROFESSOR",
+                    "checklist": [
+                        {
+                            "descricao": "Identificar as personas",
+                            "feita": true
+                        },
+                        {
+                            "descricao": "Escrever as histórias de usuário",
+                            "feita": false
+                        }
+                    ]
+                },
+                {
+                    "tipo": "grupo",
+                    "titulo": "Projeto de Engenharia de Software",
+                    "descricao": "Organizar o backlog e definir os critérios de qualidade",
+                    "workspaceId": "ES0002",
+                    "dataLimite": "2026-12-04T23:59:00",
+                    "papelDoAluno": "Organização do backlog",
+                    "colegasDeEquipe": [
+                        "Colega 1",
+                        "Colega 2"
+                    ],
+                    "origem": "PROFESSOR"
+                },
+                {
+                    "tipo": "lembrete",
+                    "titulo": "Revisar DoR e DoD",
+                    "descricao": "Estudar os acordos de qualidade do backlog",
+                    "workspaceId": "ES0002",
+                    "etiqueta": "Revisão",
+                    "dataAviso": "2026-12-02T09:00:00",
+                    "fixado": false
+                }
+            ]
+        },
+        {
+            "codigo": "BD0003",
+            "nome": "Banco de Dados",
+            "professor": "Wanderson Vasconcelos",
+            "itens": [
+                {
+                    "tipo": "pratica",
+                    "titulo": "Modelagem de Banco de Dados",
+                    "descricao": "Criar um Diagrama Entidade-Relacionamento (DER)",
+                    "workspaceId": "BD0003",
+                    "id": "BD-ATIVIDADE-001",
+                    "dataCriacao": "2026-11-20T10:00:00",
+                    "prazo": "2026-11-26T23:59:00",
+                    "origem": "PROFESSOR",
+                    "checklist": [
+                        {
+                            "descricao": "Identificar entidades e atributos",
+                            "feita": true
+                        },
+                        {
+                            "descricao": "Definir relacionamentos",
+                            "feita": true
+                        }
+                    ],
+                    "dataConclusao": "2026-11-28T16:00:00"
+                },
+                {
+                    "tipo": "grupo",
+                    "titulo": "Projeto de Banco de Dados",
+                    "descricao": "Modelar o banco de dados de uma clínica de saúde",
+                    "workspaceId": "BD0003",
+                    "dataLimite": "2026-12-08T23:59:00",
+                    "papelDoAluno": "Modelagem do DER",
+                    "colegasDeEquipe": [
+                        "Colega 1",
+                        "Colega 2"
+                    ],
+                    "origem": "PROFESSOR"
+                },
+                {
+                    "tipo": "lembrete",
+                    "titulo": "Revisar normalização",
+                    "descricao": "Estudar as formas normais de banco de dados",
+                    "workspaceId": "BD0003",
+                    "etiqueta": "Estudos",
+                    "dataAviso": "2026-12-06T09:00:00",
+                    "fixado": false
+                }
+            ]
+        },
+        {
+            "codigo": "SO0004",
+            "nome": "Sistemas Operacionais",
+            "professor": "Maykol Sampaio",
+            "itens": [
+                {
+                    "tipo": "pratica",
+                    "titulo": "Exercício sobre Escalonamento de Processos",
+                    "descricao": "Resolver exercícios sobre algoritmos de escalonamento",
+                    "workspaceId": "SO0004",
+                    "prazo": "2026-11-24T23:59:00",
+                    "origem": "PROFESSOR",
+                    "checklist": [
+                        {
+                            "descricao": "Revisar os algoritmos de escalonamento",
+                            "feita": true
+                        },
+                        {
+                            "descricao": "Resolver os exercícios",
+                            "feita": false
+                        }
+                    ]
+                },
+                {
+                    "tipo": "grupo",
+                    "titulo": "Seminário de Sistemas Operacionais",
+                    "descricao": "Preparar uma apresentação sobre gerenciamento de processos",
+                    "workspaceId": "SO0004",
+                    "dataLimite": "2026-12-05T23:59:00",
+                    "papelDoAluno": "Pesquisa e apresentação",
+                    "colegasDeEquipe": [
+                        "Colega 1",
+                        "Colega 2"
+                    ],
+                    "origem": "PROFESSOR"
+                },
+                {
+                    "tipo": "lembrete",
+                    "titulo": "Revisar Deadlock e Starvation",
+                    "descricao": "Estudar os conceitos de impasse e inanição em sistemas operacionais",
+                    "workspaceId": "SO0004",
+                    "etiqueta": "Revisão",
+                    "dataAviso": "2026-11-30T09:00:00",
+                    "fixado": true
+                }
+            ]
+        }
+    ]
+}

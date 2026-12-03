@@ -1,374 +1,607 @@
 import type { Filtro, Ordem } from "../contratos/tipos";
 import type { AcoesItemAcademico } from "../contratos/acoes-item";
-import type { AcoesAtividadePratica } from "../contratos/acoes-atividade";
-import type { AcoesTrabalhoEmGrupo } from "../contratos/acoes-trabalho-grupo";
+import { Estudante } from "../dominio/estudante";
 import { AtividadePratica } from "../dominio/atividade-academico";
 import { TrabalhoEmGrupo } from "../dominio/trabalho-em-grupo";
 import { Lembrete } from "../dominio/lembrete";
 import { Workspace } from "../dominio/workspace";
 import { carregarEstudante, criarCenarioInicial, salvarEstudante } from "./estado-local";
 
-function elemento<T extends HTMLElement = HTMLElement>(id: string): T {
-    const encontrado = document.getElementById(id);
-    if (!encontrado) throw new Error(`Elemento ausente no HTML: ${id}`);
-    return encontrado as T;
+function pegarElemento<T extends HTMLElement = HTMLElement>(id: string): T {
+    const el = document.getElementById(id);
+    if (!el) {
+        throw new Error("Elemento não encontrado no HTML: " + id);
+    }
+    return el as T;
 }
 
-function texto(id: string, valor: string | number): void {
-    elemento(id).textContent = String(valor);
+function escreverTexto(id: string, valor: string | number): void {
+    pegarElemento(id).textContent = String(valor);
 }
 
-function carregar() {
+function carregarDadosIniciais(): Estudante {
     try {
         return carregarEstudante();
     } catch {
-        texto("erro-storage", "Dados salvos corrompidos. Restaurando cenário inicial.");
-        const inicial = criarCenarioInicial();
-        try {
-            salvarEstudante(inicial);
-        } catch {}
-        return inicial;
+        escreverTexto(
+            "erro-storage",
+            "Os dados salvos estão corrompidos. Exibindo o cenário inicial (clique em 'Restaurar cenário inicial' para sobrescrever)."
+        );
+        return criarCenarioInicial();
     }
 }
 
-let estudante = carregar();
-let disciplina: Workspace | undefined;
-let filtro: Filtro = "todos";
-const campoDeBusca = elemento<HTMLInputElement>("input-busca-ws");
-const seletorDeOrdem = elemento<HTMLSelectElement>("select-ordenacao-ws");
-const botoesDeFiltro = Array.from(elemento("filtros").getElementsByTagName("button"));
+let estudante = carregarDadosIniciais();
+let disciplinaAtual: Workspace | undefined = undefined;
+let filtroAtual: Filtro = "todos";
 
-function alterar(acao: () => void): void {
+const campoBuscaDisciplina = pegarElemento<HTMLInputElement>("input-busca-ws");
+const seletorOrdenacao = pegarElemento<HTMLSelectElement>("select-ordenacao-ws");
+const botoesFiltro = Array.from(pegarElemento("filtros").getElementsByTagName("button"));
+
+function executarESalvar(acao: () => void): void {
     try {
         acao();
         try {
             salvarEstudante(estudante);
-            texto("erro-storage", "");
+            escreverTexto("erro-storage", "");
         } catch {
-            estudante = carregar(); // Desfaz na memória o que não pôde ser salvo
-            texto("erro-storage", "Não foi possível salvar no navegador. A alteração foi desfeita.");
+            estudante = carregarDadosIniciais();
+            if (disciplinaAtual !== undefined) {
+                disciplinaAtual = estudante.buscarWorkspace(disciplinaAtual.codigo);
+            }
+            throw new Error("Não foi possível salvar no navegador. A alteração foi desfeita.");
         }
     } catch (erro) {
-        alert(erro instanceof Error ? erro.message : "Falha ao alterar o item.");
+        if (erro instanceof Error) {
+            alert(erro.message);
+        } else {
+            alert("Ocorreu um erro ao realizar a operação.");
+        }
     }
-    renderizar();
+    atualizarTela();
 }
 
-function abrir(workspace?: Workspace): void {
-    disciplina = workspace;
-    filtro = "todos";
-    campoDeBusca.value = "";
-    mostrarMenu(false);
-    elemento<HTMLDialogElement>("modal-busca").close();
-    renderizar();
+function abrirDisciplina(workspace?: Workspace): void {
+    disciplinaAtual = workspace;
+    filtroAtual = "todos";
+    campoBuscaDisciplina.value = "";
+    alternarMenuLateral(false);
+    pegarElemento<HTMLDialogElement>("modal-busca").close();
+    atualizarTela();
 }
 
-function botaoDisciplina(codigo: string, legenda: string): HTMLButtonElement {
+function criarBotaoDisciplina(codigo: string, textoBotao: string): HTMLButtonElement {
     const botao = document.createElement("button");
+    botao.type = "button";
     botao.className = "w-full text-left rounded-xl border border-primario/20 p-3 hover:bg-claro dark:hover:bg-slate-800";
-    botao.textContent = legenda;
-    botao.onclick = () => abrir(estudante.buscarWorkspace(codigo));
+    botao.textContent = textoBotao;
+    botao.onclick = function () {
+        const ws = estudante.buscarWorkspace(codigo);
+        abrirDisciplina(ws);
+    };
     return botao;
 }
 
-function mostrarLista(id: string, itens: HTMLElement[], vazio: string): void {
-    elemento(id).replaceChildren(...(itens.length ? itens : [vazio]));
+function preencherLista(idContainer: string, elementos: HTMLElement[], mensagemVazia: string): void {
+    const container = pegarElemento(idContainer);
+    if (elementos.length === 0) {
+        container.replaceChildren(mensagemVazia);
+    } else {
+        container.replaceChildren(...elementos);
+    }
 }
 
-function resumo(item: AcoesItemAcademico): HTMLButtonElement {
-    const workspace = estudante.buscarWorkspace(item.getWorkspaceId());
-    const detalhe = item.obterPrazo()?.toLocaleDateString("pt-BR") ?? item.getDescricao();
-    return botaoDisciplina(item.getWorkspaceId(), [workspace?.nome, item.getTitulo(), detalhe].filter(Boolean).join(" · "));
-}
-
-function painel(): void {
-    const semana = estudante.listarProximosPrazosDaSemana();
-    const atrasos = estudante.listarEmAtraso();
-    const fixados = estudante.listarLembretesFixados();
-    texto("metrica-semana", semana.length);
-    texto("metrica-atraso", atrasos.length);
-    texto("metrica-fixados", fixados.length);
-    texto("metrica-concluidas", `${estudante.contarConcluidosNaSemana()} / ${estudante.contarConcluidosNoMes()}`);
-    mostrarLista("dashboard-lista-semana", semana.map(resumo), "Nenhum prazo nos próximos 7 dias.");
-    mostrarLista("dashboard-lista-atraso", atrasos.map(resumo), "Nenhuma tarefa em atraso.");
-    mostrarLista("dashboard-mural-fixados", fixados.map(resumo), "Nenhum lembrete fixado.");
-    const pendentes = estudante.contarPendentesPorDisciplina().map(({ codigo, nome, pendentes }) =>
-        botaoDisciplina(codigo, `${nome} · ${pendentes} pendente(s)`));
-    mostrarLista("dashboard-pendentes-disciplina", pendentes, "Nenhuma disciplina cadastrada.");
-}
-
-function temChecklist(item: AcoesItemAcademico): item is AcoesItemAcademico & AcoesAtividadePratica {
-    return "listarChecklist" in item && "definirPasso" in item && "obterLinkEntrega" in item;
-}
-
-function temEtapas(item: AcoesItemAcademico): item is AcoesItemAcademico & AcoesTrabalhoEmGrupo {
-    return "getEtapas" in item && "marcarEtapaComoEntregue" in item;
-}
-
-function criarCartao(workspace: Workspace, item: AcoesItemAcademico): HTMLElement {
-    const modelo = elemento<HTMLTemplateElement>("modelo-item");
-    const artigo = modelo.content.firstElementChild!.cloneNode(true) as HTMLElement;
-    const campo = (nome: string) => artigo.querySelector<HTMLElement>(`[data-campo="${nome}"]`)!;
-    const botao = (nome: string) => artigo.querySelector<HTMLButtonElement>(`[data-btn="${nome}"]`)!;
-    const situacao = item.estaConcluido() ? "Concluída" : item.verificarSeAtrasada() ? "Atrasada" : "";
-    campo("categoria").textContent = [item.obterCategoria(), situacao].filter(Boolean).join(" · ");
-    campo("titulo").textContent = item.getTitulo();
-    campo("descricao").textContent = item.getDescricao();
-    campo("resumo").textContent = item.obterExibicaoFormatada();
-
-    function passo(tipo: string, indice: number, legenda: string, feito: boolean, marcar: (valor: boolean) => void) {
-        const linha = document.createElement("label");
-        const caixa = document.createElement("input");
-        caixa.type = "checkbox";
-        caixa.dataset.idx = String(indice);
-        caixa.dataset.tipo = tipo;
-        caixa.checked = feito;
-        caixa.disabled = tipo === "etapa" && feito;
-        caixa.onchange = () => alterar(() => marcar(caixa.checked));
-        linha.className = "block text-sm";
-        linha.append(caixa, " " + legenda);
-        campo("passos").append(linha);
+function criarResumoItem(item: AcoesItemAcademico): HTMLButtonElement {
+    const ws = estudante.buscarWorkspace(item.getWorkspaceId());
+    const prazo = item.obterPrazo();
+    let detalhe = item.getDescricao();
+    if (prazo !== undefined) {
+        detalhe = prazo.toLocaleDateString("pt-BR");
     }
 
-    if (temChecklist(item)) {
-        item.listarChecklist().forEach((subtarefa, indice) => {
-            passo("checklist", indice, subtarefa.descricao, subtarefa.feita, valor => item.definirPasso(indice, valor));
+    let legenda = "";
+    if (ws !== undefined) {
+        legenda = ws.nome + " · ";
+    }
+    legenda = legenda + item.getTitulo();
+    if (detalhe !== "") {
+        legenda = legenda + " · " + detalhe;
+    }
+
+    return criarBotaoDisciplina(item.getWorkspaceId(), legenda);
+}
+
+function mostrarDashboard(): void {
+    const proximosPrazos = estudante.listarProximosPrazosDaSemana();
+    const emAtraso = estudante.listarEmAtraso();
+    const lembretesFixados = estudante.listarLembretesFixados();
+
+    escreverTexto("metrica-semana", proximosPrazos.length);
+    escreverTexto("metrica-atraso", emAtraso.length);
+    escreverTexto("metrica-fixados", lembretesFixados.length);
+    escreverTexto("metrica-concluidas", estudante.contarConcluidosNaSemana() + " / " + estudante.contarConcluidosNoMes());
+
+    const botoesSemana: HTMLButtonElement[] = [];
+    for (const item of proximosPrazos) {
+        botoesSemana.push(criarResumoItem(item));
+    }
+    preencherLista("dashboard-lista-semana", botoesSemana, "Nenhum prazo nos próximos 7 dias.");
+
+    const botoesAtraso: HTMLButtonElement[] = [];
+    for (const item of emAtraso) {
+        botoesAtraso.push(criarResumoItem(item));
+    }
+    preencherLista("dashboard-lista-atraso", botoesAtraso, "Nenhuma tarefa em atraso.");
+
+    const botoesFixados: HTMLButtonElement[] = [];
+    for (const item of lembretesFixados) {
+        botoesFixados.push(criarResumoItem(item));
+    }
+    preencherLista("dashboard-mural-fixados", botoesFixados, "Nenhum lembrete fixado.");
+
+    const botoesPendentes: HTMLButtonElement[] = [];
+    for (const resumo of estudante.contarPendentesPorDisciplina()) {
+        const textoResumo = resumo.nome + " · " + resumo.pendentes + " pendente(s)";
+        botoesPendentes.push(criarBotaoDisciplina(resumo.codigo, textoResumo));
+    }
+    preencherLista("dashboard-pendentes-disciplina", botoesPendentes, "Nenhuma disciplina cadastrada.");
+}
+
+function criarLinhaPasso(
+    containerPassos: HTMLElement,
+    tipo: string,
+    indice: number,
+    legenda: string,
+    marcado: boolean,
+    aoMarcar: (valor: boolean) => void
+): void {
+    const label = document.createElement("label");
+    label.className = "block text-sm";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.dataset.idx = String(indice);
+    checkbox.dataset.tipo = tipo;
+    checkbox.checked = marcado;
+    if (tipo === "etapa" && marcado) {
+        checkbox.disabled = true;
+    }
+
+    checkbox.onchange = function () {
+        executarESalvar(function () {
+            aoMarcar(checkbox.checked);
         });
-        const enderecoDeEntrega = item.obterLinkEntrega();
-        if (enderecoDeEntrega) {
-            const link = artigo.querySelector("a")!;
-            link.href = enderecoDeEntrega;
-            link.hidden = false;
+    };
+
+    label.append(checkbox, " " + legenda);
+    containerPassos.append(label);
+}
+
+function criarCartaoItem(workspace: Workspace, item: AcoesItemAcademico): HTMLElement {
+    const template = pegarElemento<HTMLTemplateElement>("modelo-item");
+    const cartao = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+
+    const campoCategoria = cartao.querySelector<HTMLElement>('[data-campo="categoria"]')!;
+    const campoTitulo = cartao.querySelector<HTMLElement>('[data-campo="titulo"]')!;
+    const campoDescricao = cartao.querySelector<HTMLElement>('[data-campo="descricao"]')!;
+    const campoResumo = cartao.querySelector<HTMLElement>('[data-campo="resumo"]')!;
+    const campoEquipe = cartao.querySelector<HTMLElement>('[data-campo="equipe"]')!;
+    const containerPassos = cartao.querySelector<HTMLElement>('[data-campo="passos"]')!;
+
+    const botaoConcluir = cartao.querySelector<HTMLButtonElement>('[data-btn="concluir"]')!;
+    const botaoFixar = cartao.querySelector<HTMLButtonElement>('[data-btn="fixar"]')!;
+    const botaoExcluir = cartao.querySelector<HTMLButtonElement>('[data-btn="excluir"]')!;
+
+    let cabecalho = item.obterCategoria();
+    if (item.estaConcluido()) {
+        cabecalho = cabecalho + " · Concluída";
+    } else if (item.verificarSeAtrasada()) {
+        cabecalho = cabecalho + " · Atrasada";
+    }
+
+    campoCategoria.textContent = cabecalho;
+    campoTitulo.textContent = item.getTitulo();
+    campoDescricao.textContent = item.getDescricao();
+    campoResumo.textContent = item.obterExibicaoFormatada();
+
+    if (item instanceof AtividadePratica) {
+        const checklist = item.listarChecklist();
+        for (let i = 0; i < checklist.length; i++) {
+            const passo = checklist[i];
+            criarLinhaPasso(containerPassos, "checklist", i, passo.descricao, passo.feita, function (valor) {
+                item.definirPasso(i, valor);
+            });
+        }
+
+        const linkEntrega = item.obterLinkEntrega();
+        if (linkEntrega) {
+            const ancora = cartao.querySelector("a")!;
+            ancora.href = linkEntrega;
+            ancora.hidden = false;
         }
     }
-    if (temEtapas(item)) {
-        campo("equipe").textContent = `Papel: ${item.getPapelDoAluno()} · Equipe: ${item.getColegasDeEquipe().join(", ")}`;
-        item.getEtapas().forEach((etapa, indice) => {
-            const legenda = `${etapa.titulo} (${etapa.responsavel})`;
-            passo("etapa", indice, legenda, etapa.entregue, () => item.marcarEtapaComoEntregue(indice));
-        });
+
+    if (item instanceof TrabalhoEmGrupo) {
+        const colegas = item.getColegasDeEquipe().join(", ");
+        campoEquipe.textContent = "Papel: " + item.getPapelDoAluno() + " · Equipe: " + colegas;
+
+        const etapas = item.getEtapas();
+        for (let i = 0; i < etapas.length; i++) {
+            const etapa = etapas[i];
+            const legenda = etapa.titulo + " (" + etapa.responsavel + ")";
+            criarLinhaPasso(containerPassos, "etapa", i, legenda, etapa.entregue, function () {
+                item.marcarEtapaComoEntregue(i);
+            });
+        }
     }
-    if ("alternarFixacao" in item && typeof item.alternarFixacao === "function") {
-        const alternar = item.alternarFixacao.bind(item);
-        botao("fixar").hidden = false;
-        botao("fixar").textContent = item.estaFixado() ? "Desafixar" : "Fixar";
-        botao("fixar").onclick = () => alterar(alternar);
+
+    if (item instanceof Lembrete) {
+        botaoFixar.hidden = false;
+        if (item.estaFixado()) {
+            botaoFixar.textContent = "Desafixar";
+        } else {
+            botaoFixar.textContent = "Fixar";
+        }
+        botaoFixar.onclick = function () {
+            executarESalvar(function () {
+                item.alternarFixacao();
+            });
+        };
     }
-    const concluir = botao("concluir");
+
     if (item.exigeEntrega() && !item.estaConcluido()) {
-        concluir.hidden = false;
-        concluir.onclick = () => alterar(() => item.marcarComoConcluida());
+        botaoConcluir.hidden = false;
+        botaoConcluir.onclick = function () {
+            executarESalvar(function () {
+                item.marcarComoConcluida();
+            });
+        };
     } else {
-        concluir.remove();
+        botaoConcluir.remove();
     }
-    botao("excluir").onclick = () => alterar(() => workspace.removerItem(item.getId()));
-    return artigo;
+
+    botaoExcluir.onclick = function () {
+        executarESalvar(function () {
+            workspace.removerItem(item.getId());
+        });
+    };
+
+    return cartao;
 }
 
-function listarDisciplina(workspace: Workspace): void {
-    texto("ws-titulo", workspace.nome);
-    texto("ws-codigo", workspace.codigo);
-    texto("ws-professor", workspace.professor);
-    texto("ws-sala", workspace.salaOuLink ?? "–");
-    texto("ws-horario", workspace.horario ?? "–");
-    texto("ws-total-atividades", workspace.totalDeAtividades());
-    const taxa = Math.round(workspace.taxaDeConclusao());
-    texto("ws-progresso-texto", `${taxa}%`);
-    elemento("ws-progresso-barra").style.width = `${taxa}%`;
-    elemento("ws-progresso-barra").parentElement?.setAttribute("aria-valuenow", String(taxa));
+function mostrarDisciplina(workspace: Workspace): void {
+    escreverTexto("ws-titulo", workspace.nome);
+    escreverTexto("ws-codigo", workspace.codigo);
+    escreverTexto("ws-professor", workspace.professor);
+    escreverTexto("ws-sala", workspace.salaOuLink ?? "–");
+    escreverTexto("ws-horario", workspace.horario ?? "–");
+    escreverTexto("ws-total-atividades", workspace.totalDeAtividades());
+
+    const porcentagem = Math.round(workspace.taxaDeConclusao());
+    escreverTexto("ws-progresso-texto", porcentagem + "%");
+    const barraProgresso = pegarElemento("ws-progresso-barra");
+    barraProgresso.style.width = porcentagem + "%";
+    if (barraProgresso.parentElement) {
+        barraProgresso.parentElement.setAttribute("aria-valuenow", String(porcentagem));
+    }
 
     let filtrados = workspace.listarItens();
-    if (filtro === "pendentes") filtrados = workspace.listarPendentes();
-    if (filtro === "concluidas") filtrados = workspace.listarConcluidos();
-    if (filtro === "fixados") filtrados = workspace.listarLembretesFixados();
-    const encontrados = new Set(workspace.buscarPorTexto(campoDeBusca.value));
-    const disponiveis = new Set(filtrados.filter(item => encontrados.has(item)));
-    let ordenados;
-    switch (seletorDeOrdem.value as Ordem) {
-        case "cadastro": ordenados = workspace.ordenarPorDataCadastro(); break;
-        case "origem": ordenados = workspace.ordenarPorOrigem(); break;
-        default: ordenados = workspace.ordenarPorPrazo();
+    if (filtroAtual === "pendentes") {
+        filtrados = workspace.listarPendentes();
+    } else if (filtroAtual === "concluidas") {
+        filtrados = workspace.listarConcluidos();
+    } else if (filtroAtual === "fixados") {
+        filtrados = workspace.listarLembretesFixados();
     }
-    const comOrdem = new Set(ordenados);
-    const itens = [...comOrdem, ...[...disponiveis].filter(item => !comOrdem.has(item))]
-        .filter(item => disponiveis.has(item));
-    mostrarLista("ws-lista-itens", itens.map(item => criarCartao(workspace, item)), "Nenhum item encontrado.");
+
+    const encontradosNaBusca = workspace.buscarPorTexto(campoBuscaDisciplina.value);
+
+    let ordenados: AcoesItemAcademico[];
+    const ordemEscolhida = seletorOrdenacao.value as Ordem;
+    if (ordemEscolhida === "cadastro") {
+        ordenados = workspace.ordenarPorDataCadastro();
+    } else if (ordemEscolhida === "origem") {
+        ordenados = workspace.ordenarPorOrigem();
+    } else {
+        ordenados = workspace.ordenarPorPrazo();
+    }
+
+    const cartoes: HTMLElement[] = [];
+    for (const item of ordenados) {
+        if (filtrados.includes(item) && encontradosNaBusca.includes(item)) {
+            cartoes.push(criarCartaoItem(workspace, item));
+        }
+    }
+
+    preencherLista("ws-lista-itens", cartoes, "Nenhum item encontrado.");
 }
 
-function renderizar(): void {
-    texto("perfil-nome", estudante.getNome());
-    elemento("view-dashboard").classList.toggle("hidden", !!disciplina);
-    elemento("view-workspace").classList.toggle("hidden", !disciplina);
-    elemento("nav-dashboard").classList.toggle("active", !disciplina);
+function atualizarTela(): void {
+    escreverTexto("perfil-nome", estudante.getNome());
 
-    const pendentesPorDisciplina = new Map(
-        estudante.contarPendentesPorDisciplina().map(r => [r.codigo, r.pendentes])
-    );
+    const estaNoDashboard = disciplinaAtual === undefined;
+    pegarElemento("view-dashboard").classList.toggle("hidden", !estaNoDashboard);
+    pegarElemento("view-workspace").classList.toggle("hidden", estaNoDashboard);
+    pegarElemento("nav-dashboard").classList.toggle("active", estaNoDashboard);
 
-    const itensDoMenu = estudante.listarWorkspaces().map(workspace => {
-        const itemDoMenu = document.createElement("li");
-        const aviso = workspace.listarAtrasados().length ? " · Em atraso" : "";
-        const qtdPendentes = pendentesPorDisciplina.get(workspace.codigo) ?? 0;
-        const botao = botaoDisciplina(workspace.codigo, `${workspace.nome} · ${qtdPendentes}${aviso}`);
-        botao.classList.toggle("font-bold", workspace === disciplina);
-        itemDoMenu.append(botao);
-        return itemDoMenu;
-    });
+    const resumosPendentes = estudante.contarPendentesPorDisciplina();
+    const itensMenu: HTMLLIElement[] = [];
 
-    elemento("lista-workspaces-sidebar").replaceChildren(...itensDoMenu);
-    if (disciplina) listarDisciplina(disciplina);
-    else painel();
-    for (const botao of botoesDeFiltro) {
-        const ativo = botao.dataset.filtro === filtro;
+    for (const ws of estudante.listarWorkspaces()) {
+        const li = document.createElement("li");
+
+        let qtdPendentes = 0;
+        for (const resumo of resumosPendentes) {
+            if (resumo.codigo === ws.codigo) {
+                qtdPendentes = resumo.pendentes;
+                break;
+            }
+        }
+
+        let textoMenu = ws.nome + " · " + qtdPendentes;
+        if (ws.listarAtrasados().length > 0) {
+            textoMenu = textoMenu + " · Em atraso";
+        }
+
+        const botao = criarBotaoDisciplina(ws.codigo, textoMenu);
+        if (ws === disciplinaAtual) {
+            botao.classList.add("font-bold");
+        }
+        li.append(botao);
+        itensMenu.push(li);
+    }
+
+    pegarElemento("lista-workspaces-sidebar").replaceChildren(...itensMenu);
+
+    if (disciplinaAtual !== undefined) {
+        mostrarDisciplina(disciplinaAtual);
+    } else {
+        mostrarDashboard();
+    }
+
+    for (const botao of botoesFiltro) {
+        const ativo = botao.dataset.filtro === filtroAtual;
         botao.classList.toggle("active", ativo);
         botao.setAttribute("aria-pressed", String(ativo));
     }
 }
 
-function cadastrar(formulario: HTMLFormElement): void {
-    const dados = new FormData(formulario);
-    const ler = (campo: string) => String(dados.get(campo) ?? "").trim();
-    const linhas = (campo: string, separador: string) => ler(campo).split(separador).map(parte => parte.trim()).filter(Boolean);
-    const titulo = ler("titulo");
-    const descricao = ler("descricao");
-    const data = (campo: string) => {
-        const convertida = new Date(ler(campo) + "T23:59:59");
-        if (Number.isNaN(convertida.getTime())) {
-            throw new Error("Informe uma data válida.");
+function lerCampo(dados: FormData, nomeCampo: string): string {
+    const valor = dados.get(nomeCampo);
+    if (valor === null) {
+        return "";
+    }
+    return String(valor).trim();
+}
+
+function separarLinhas(texto: string, separador: string): string[] {
+    const partes = texto.split(separador);
+    const resultado: string[] = [];
+    for (const parte of partes) {
+        const limpa = parte.trim();
+        if (limpa !== "") {
+            resultado.push(limpa);
         }
-        return convertida;
-    };
+    }
+    return resultado;
+}
+
+function converterDataFormulario(textoData: string): Date {
+    const data = new Date(textoData + "T23:59:59");
+    if (Number.isNaN(data.getTime())) {
+        throw new Error("Informe uma data válida.");
+    }
+    return data;
+}
+
+function processarCadastro(formulario: HTMLFormElement): void {
+    const dados = new FormData(formulario);
+    const titulo = lerCampo(dados, "titulo");
+    const descricao = lerCampo(dados, "descricao");
+
     if (formulario.id === "form-disciplina") {
-        const workspace = new Workspace(ler("codigo"), ler("nome"), ler("professor"), ler("salaOuLink") || undefined, ler("horario") || undefined);
-        estudante.adicionarWorkspace(workspace);
-        abrir(workspace);
-    } else if (disciplina) {
-        const codigo = disciplina.codigo;
-        switch (formulario.id) {
-            case "form-atividade": {
-                const passos = linhas("checklist", "\n").map(descricao => ({ descricao, feita: false }));
-                const origem = ler("origem") === "AUTOESTUDO" ? "AUTOESTUDO" : "PROFESSOR";
-                disciplina.adicionarItem(new AtividadePratica(titulo, descricao, codigo, data("dataLimite"), origem, passos, ler("linkEntrega")));
-                break;
+        const codigo = lerCampo(dados, "codigo");
+        const nome = lerCampo(dados, "nome");
+        const professor = lerCampo(dados, "professor");
+        const sala = lerCampo(dados, "salaOuLink") || undefined;
+        const horario = lerCampo(dados, "horario") || undefined;
+
+        const novoWorkspace = new Workspace(codigo, nome, professor, sala, horario);
+        estudante.adicionarWorkspace(novoWorkspace);
+        abrirDisciplina(novoWorkspace);
+    } else if (disciplinaAtual !== undefined) {
+        const codigoWs = disciplinaAtual.codigo;
+
+        if (formulario.id === "form-atividade") {
+            const prazo = converterDataFormulario(lerCampo(dados, "dataLimite"));
+            const origem = lerCampo(dados, "origem") === "AUTOESTUDO" ? "AUTOESTUDO" : "PROFESSOR";
+            const linkEntrega = lerCampo(dados, "linkEntrega");
+
+            const linhasChecklist = separarLinhas(lerCampo(dados, "checklist"), "\n");
+            const passos = [];
+            for (const textoPasso of linhasChecklist) {
+                passos.push({ descricao: textoPasso, feita: false });
             }
-            case "form-grupo": {
-                const grupo = new TrabalhoEmGrupo(titulo, descricao, codigo, data("dataLimite"), ler("papelDoAluno"), linhas("colegas", ","));
-                for (const linha of linhas("etapas", "\n")) {
-                    const pos = linha.indexOf(" - ");
-                    const etapa = (pos >= 0 ? linha.slice(0, pos) : linha).trim();
-                    const responsavel = (pos >= 0 ? linha.slice(pos + 3) : "Equipe").trim();
-                    if (!etapa) {
-                        throw new Error("O título da etapa não pode ficar vazio.");
-                    }
-                    grupo.adicionarEtapa(etapa, responsavel || "Equipe");
+
+            const atividade = new AtividadePratica(titulo, descricao, codigoWs, prazo, origem, passos, linkEntrega);
+            disciplinaAtual.adicionarItem(atividade);
+        } else if (formulario.id === "form-grupo") {
+            const prazo = converterDataFormulario(lerCampo(dados, "dataLimite"));
+            const papel = lerCampo(dados, "papelDoAluno");
+            const colegas = separarLinhas(lerCampo(dados, "colegas"), ",");
+
+            const grupo = new TrabalhoEmGrupo(titulo, descricao, codigoWs, prazo, papel, colegas);
+
+            const linhasEtapas = separarLinhas(lerCampo(dados, "etapas"), "\n");
+            for (const linha of linhasEtapas) {
+                const posicaoTraco = linha.indexOf(" - ");
+                let nomeEtapa = linha;
+                let responsavel = "Equipe";
+
+                if (posicaoTraco >= 0) {
+                    nomeEtapa = linha.slice(0, posicaoTraco).trim();
+                    responsavel = linha.slice(posicaoTraco + 3).trim() || "Equipe";
                 }
-                disciplina.adicionarItem(grupo);
-                break;
+
+                if (nomeEtapa === "") {
+                    throw new Error("O título da etapa não pode ficar vazio.");
+                }
+                grupo.adicionarEtapa(nomeEtapa, responsavel);
             }
-            case "form-lembrete": {
-                const aviso = ler("dataAviso") ? data("dataAviso") : undefined;
-                disciplina.adicionarItem(new Lembrete(titulo, descricao, codigo, ler("etiqueta") || "Aviso", aviso, dados.has("fixado")));
-                break;
+
+            disciplinaAtual.adicionarItem(grupo);
+        } else if (formulario.id === "form-lembrete") {
+            const textoAviso = lerCampo(dados, "dataAviso");
+            const dataAviso = textoAviso !== "" ? converterDataFormulario(textoAviso) : undefined;
+            const etiqueta = lerCampo(dados, "etiqueta") || "Aviso";
+            const fixado = dados.has("fixado");
+
+            const lembrete = new Lembrete(titulo, descricao, codigoWs, etiqueta, dataAviso, fixado);
+            disciplinaAtual.adicionarItem(lembrete);
+        }
+    }
+
+    formulario.reset();
+    const dialogo = formulario.closest("dialog");
+    if (dialogo !== null) {
+        dialogo.close();
+    }
+}
+
+function alternarMenuLateral(aberto: boolean): void {
+    pegarElemento("sidebar").classList.toggle("-translate-x-full", !aberto);
+    pegarElemento("sidebar-overlay").classList.toggle("hidden", !aberto);
+    pegarElemento("btn-toggle-sidebar").setAttribute("aria-expanded", String(aberto));
+}
+
+function executarBuscaGlobal(): void {
+    const termo = pegarElemento<HTMLInputElement>("input-busca-global").value.trim();
+    const botoesResultado: HTMLButtonElement[] = [];
+
+    if (termo !== "") {
+        for (const ws of estudante.listarWorkspaces()) {
+            const encontrados = ws.buscarPorTexto(termo);
+            for (const item of encontrados) {
+                botoesResultado.push(criarResumoItem(item));
             }
         }
     }
-    formulario.reset();
-    formulario.closest("dialog")?.close();
+
+    const mensagemVazia = termo !== "" ? "Nenhum item encontrado." : "Digite um termo para buscar em todas as disciplinas.";
+    preencherLista("resultados-busca-global", botoesResultado, mensagemVazia);
 }
 
-function mostrarMenu(aberto: boolean): void {
-    elemento("sidebar").classList.toggle("-translate-x-full", !aberto);
-    elemento("sidebar-overlay").classList.toggle("hidden", !aberto);
-    elemento("btn-toggle-sidebar").setAttribute("aria-expanded", String(aberto));
-}
+// --- Configuração dos eventos da página ---
 
-function buscaGlobal(): void {
-    const termo = elemento<HTMLInputElement>("input-busca-global").value.trim();
-    const itens = termo ? estudante.listarWorkspaces().flatMap(workspace => workspace.buscarPorTexto(termo)) : [];
-    mostrarLista(
-        "resultados-busca-global",
-        itens.map(resumo),
-        termo ? "Nenhum item encontrado." : "Digite um termo para buscar em todas as disciplinas."
-    );
-}
-for (const idFormulario of ["form-disciplina", "form-atividade", "form-grupo", "form-lembrete"]) {
-    const formulario = elemento<HTMLFormElement>(idFormulario);
-    formulario.addEventListener("submit", evento => {
+const idsFormularios = ["form-disciplina", "form-atividade", "form-grupo", "form-lembrete"];
+for (const idForm of idsFormularios) {
+    const form = pegarElemento<HTMLFormElement>(idForm);
+    form.addEventListener("submit", function (evento) {
         evento.preventDefault();
-        alterar(() => cadastrar(formulario));
+        executarESalvar(function () {
+            processarCadastro(form);
+        });
     });
 }
 
 for (const botao of Array.from(document.getElementsByTagName("button"))) {
-    const idParaAbrir = botao.dataset.abrir;
-    const idParaFechar = botao.dataset.closeModal;
-    if (idParaAbrir) {
-        botao.onclick = () => {
-            if (idParaAbrir === "modal-busca") buscaGlobal();
-            elemento<HTMLDialogElement>(idParaAbrir).showModal();
+    const modalParaAbrir = botao.dataset.abrir;
+    const modalParaFechar = botao.dataset.closeModal;
+
+    if (modalParaAbrir) {
+        botao.onclick = function () {
+            if (modalParaAbrir === "modal-busca") {
+                executarBuscaGlobal();
+            }
+            pegarElemento<HTMLDialogElement>(modalParaAbrir).showModal();
         };
     }
-    if (idParaFechar) {
-        botao.onclick = () => elemento<HTMLDialogElement>(idParaFechar).close();
+
+    if (modalParaFechar) {
+        botao.onclick = function () {
+            pegarElemento<HTMLDialogElement>(modalParaFechar).close();
+        };
     }
 }
 
-for (const botao of botoesDeFiltro) {
-    botao.onclick = () => {
-        filtro = (botao.dataset.filtro as Filtro) ?? "todos";
-        renderizar();
+for (const botao of botoesFiltro) {
+    botao.onclick = function () {
+        filtroAtual = (botao.dataset.filtro as Filtro) ?? "todos";
+        atualizarTela();
     };
 }
 
-elemento("input-busca-global").oninput = buscaGlobal;
-campoDeBusca.oninput = renderizar;
-seletorDeOrdem.onchange = renderizar;
-elemento("logo").onclick = elemento("nav-dashboard").onclick = evento => {
+pegarElemento("input-busca-global").oninput = executarBuscaGlobal;
+campoBuscaDisciplina.oninput = atualizarTela;
+seletorOrdenacao.onchange = atualizarTela;
+
+function voltarAoDashboard(evento: Event): void {
     evento.preventDefault();
-    abrir();
-};
-elemento("btn-excluir-disciplina").onclick = () => {
-    if (disciplina && confirm("Excluir esta disciplina e todos os seus itens?")) {
-        const codigo = disciplina.codigo;
-        alterar(() => {
-            estudante.removerWorkspace(codigo);
-            abrir();
+    abrirDisciplina(undefined);
+}
+pegarElemento("logo").onclick = voltarAoDashboard;
+pegarElemento("nav-dashboard").onclick = voltarAoDashboard;
+
+pegarElemento("btn-excluir-disciplina").onclick = function () {
+    if (disciplinaAtual !== undefined && confirm("Excluir esta disciplina e todos os seus itens?")) {
+        const codigoParaExcluir = disciplinaAtual.codigo;
+        executarESalvar(function () {
+            estudante.removerWorkspace(codigoParaExcluir);
+            abrirDisciplina(undefined);
         });
     }
 };
-elemento("btn-resetar-dados").onclick = () => {
+
+pegarElemento("btn-resetar-dados").onclick = function () {
     if (confirm("Restaurar os dados iniciais?")) {
         try {
             const inicial = criarCenarioInicial();
             salvarEstudante(inicial);
             estudante = inicial;
-            texto("erro-storage", "");
-            abrir();
+            escreverTexto("erro-storage", "");
+            abrirDisciplina(undefined);
         } catch {
-            texto("erro-storage", "Não foi possível restaurar os dados iniciais.");
+            escreverTexto("erro-storage", "Não foi possível restaurar os dados iniciais.");
         }
     }
 };
-elemento("btn-toggle-sidebar").onclick = () => mostrarMenu(elemento("sidebar").classList.contains("-translate-x-full"));
-elemento("sidebar-overlay").onclick = () => mostrarMenu(false);
-window.matchMedia("(min-width: 1024px)").onchange = () => mostrarMenu(false);
-document.addEventListener("keydown", evento => {
-    if (evento.key === "Escape") mostrarMenu(false);
+
+pegarElemento("btn-toggle-sidebar").onclick = function () {
+    const estaFechado = pegarElemento("sidebar").classList.contains("-translate-x-full");
+    alternarMenuLateral(estaFechado);
+};
+pegarElemento("sidebar-overlay").onclick = function () {
+    alternarMenuLateral(false);
+};
+window.matchMedia("(min-width: 1024px)").onchange = function () {
+    alternarMenuLateral(false);
+};
+
+document.addEventListener("keydown", function (evento) {
+    if (evento.key === "Escape") {
+        alternarMenuLateral(false);
+    }
     if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "k") {
         evento.preventDefault();
-        elemento("btn-busca-global").click();
+        pegarElemento("btn-busca-global").click();
     }
 });
+
 try {
-    document.documentElement.classList.toggle("dark", localStorage.getItem("theme") === "dark");
-} catch {}
-elemento("btn-theme-toggle").onclick = () => {
-    const escuro = document.documentElement.classList.toggle("dark");
+    const temaSalvo = localStorage.getItem("theme");
+    document.documentElement.classList.toggle("dark", temaSalvo === "dark");
+} catch {
+    // Ignora se o navegador bloquear leitura do tema
+}
+
+pegarElemento("btn-theme-toggle").onclick = function () {
+    const modoEscuro = document.documentElement.classList.toggle("dark");
     try {
-        localStorage.setItem("theme", escuro ? "dark" : "light");
+        localStorage.setItem("theme", modoEscuro ? "dark" : "light");
     } catch {
-        texto("erro-storage", "O navegador não pôde salvar o tema.");
+        escreverTexto("erro-storage", "O navegador não pôde salvar o tema.");
     }
 };
-renderizar();
 
+atualizarTela();

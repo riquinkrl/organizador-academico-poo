@@ -79,13 +79,31 @@ verificar("recusa item de outra disciplina",
 verificar("recusa item com id repetido", lancaErro(() => ws.adicionarItem(lista)));
 verificar("a lista continua com 4 itens", ws.listarItens().length === 4);
 const porPrazo = ws.ordenarPorPrazo();
-verificar("ordenarPorPrazo ignora quem não tem prazo (2 itens)", porPrazo.length === 2);
+verificar("ordenarPorPrazo mantém os 4 itens", porPrazo.length === 4);
 verificar("prazo mais próximo primeiro (lista)", porPrazo[0] === lista);
 verificar("depois o seminário", porPrazo[1] === seminario);
+verificar("lembrete da prova aparece em terceiro", porPrazo[2] === prova);
+verificar("material sem prazo fica no final", porPrazo[3] === material)
 verificar("ordenar não bagunça a lista interna", ws.listarItens()[0] === seminario);
 
 verificar("ordenarPorDataCadastro devolve os 4 itens", ws.ordenarPorDataCadastro().length === 4);
-verificar("ordenarPorOrigem só traz itens com origem (2)", ws.ordenarPorOrigem().length === 2);
+const porOrigem = ws.ordenarPorOrigem();
+verificar("ordenarPorOrigem mantém os 4 itens", porOrigem.length === 4);
+verificar("item com origem PROFESSOR aparece primeiro", porOrigem[0] === lista);
+
+verificar("itens com origem aparecem antes dos itens sem origem", porOrigem.slice(0,2).every((item) => item.obterOrigem() === "PROFESSOR")&& porOrigem.slice(2).every((item)=> item.obterOrigem()=== undefined));
+// Teste específico da ordenação por origem
+const testeOrigem = new Workspace("TESTE01", "Disciplina Teste", "Professor");
+const atividadeProfessor = new AtividadePratica("Atividade", "Teste", "TESTE01", amanha, "PROFESSOR");
+const atividadeAutoestudo = new AtividadePratica("Revisão", "Teste", "TESTE01", amanha, "AUTOESTUDO");
+const lembreteTeste = new Lembrete("Aviso", "Teste", "TESTE01", "Estudos");
+testeOrigem.adicionarItem(lembreteTeste);
+testeOrigem.adicionarItem(atividadeAutoestudo);
+testeOrigem.adicionarItem(atividadeProfessor);
+const ordem = testeOrigem.ordenarPorOrigem();
+verificar("PROFESSOR aparece primeiro", ordem[0] === atividadeProfessor);
+verificar("AUTOESTUDO aparece em segundo", ordem[1] === atividadeAutoestudo);
+verificar("Lembrete sem origem aparece por último", ordem[2] === lembreteTeste);
 
 verificar("busca por título acha o seminário", ws.buscarPorTexto("semin")[0] === seminario);
 verificar("busca ignora maiúsculas", ws.buscarPorTexto("PROVA")[0] === prova);

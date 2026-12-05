@@ -1,93 +1,640 @@
-// 1. LÓGICA DO TEMA DARK/LIGHT
-const btnThemeToggle = document.getElementById('btn-theme-toggle') as HTMLButtonElement | null;
-const htmlElement = document.documentElement;
+import type { Filtro, Ordem } from "../contratos/tipos";
+import type { AcoesItemAcademico } from "../contratos/acoes-item";
+import { Estudante } from "../dominio/estudante";
+import { AtividadePratica } from "../dominio/atividade-academico";
+import { TrabalhoEmGrupo } from "../dominio/trabalho-em-grupo";
+import { Lembrete } from "../dominio/lembrete";
+import { Workspace } from "../dominio/workspace";
+import {carregarEstudante, copiarEstudante,criarCenarioInicial,salvarEstudante} from "./estado-local";
 
-// Checa a preferência salva ao abrir a página
-if (localStorage.getItem('theme') === 'dark') {
-  htmlElement.classList.add('dark');
-}
-
-// Adiciona o evento de clique (agora vai funcionar!)
-if (btnThemeToggle) {
-  btnThemeToggle.addEventListener('click', () => {
-    htmlElement.classList.toggle('dark');
-    
-    if (htmlElement.classList.contains('dark')) {
-      localStorage.setItem('theme', 'dark');
-    } else {
-      localStorage.setItem('theme', 'light');
+function pegarElemento<T extends HTMLElement = HTMLElement>(id: string): T {
+    const el = document.getElementById(id);
+    if (!el) {
+        throw new Error("Elemento não encontrado no HTML: " + id);
     }
-  });
+    return el as T;
 }
 
-// 2. ANIMAÇÕES DA BIBLIOTECA LUCIDE
-const cards = document.querySelectorAll<HTMLElement>('.metric-card');
+function escreverTexto(id: string, valor: string | number): void {
+    pegarElemento(id).textContent = String(valor);
+}
 
-cards.forEach((card) => {
-  card.classList.add('is-animating');
-  setTimeout(() => {
-    card.classList.remove('is-animating');
-  }, 1000);
+// Um erro de leitura não autoriza substituir os dados existentes.
+let gravacaoBloqueada = false;
+
+function carregarDadosIniciais(): Estudante {
+    try {
+        return carregarEstudante();
+    } catch {
+        gravacaoBloqueada = true;
+        escreverTexto(
+            "erro-storage",
+            "Não foi possível carregar os dados salvos. Exibindo o cenário inicial somente para consulta. A gravação está bloqueada; use 'Restaurar cenário inicial' se quiser substituir os dados anteriores."
+        );
+        return criarCenarioInicial();
+    }
+}
+
+let estudante = carregarDadosIniciais();
+let disciplinaAtual: Workspace | undefined = undefined;
+let filtroAtual: Filtro = "todos";
+
+const campoBuscaDisciplina = pegarElemento<HTMLInputElement>("input-busca-ws");
+const seletorOrdenacao = pegarElemento<HTMLSelectElement>("select-ordenacao-ws");
+const botoesFiltro = Array.from(pegarElemento("filtros").getElementsByTagName("button"));
+
+function executarESalvar(acao: () => void): boolean {
+    if (gravacaoBloqueada) {
+        alert("A gravação está bloqueada para preservar os dados anteriores. Use 'Restaurar cenário inicial' para substituí-los explicitamente.");
+        atualizarTela();
+        return false;
+    }
+
+    let copiaAnterior: Estudante;
+    try {
+        copiaAnterior = copiarEstudante(estudante);
+    } catch {
+        alert("Não foi possível preparar a alteração. Os dados foram mantidos.");
+        atualizarTela();
+        return false;
+    }
+    const codigoAnterior = disciplinaAtual?.codigo;
+    const filtroAnterior = filtroAtual;
+    const buscaAnterior = campoBuscaDisciplina.value;
+
+    try {
+        acao();
+        try {
+            salvarEstudante(estudante);
+        } catch {
+            throw new Error("Não foi possível salvar no navegador. A alteração foi desfeita; os campos preenchidos foram mantidos.");
+        }
+    } catch (erro) {
+        // Restaura a cópia em memória, sem depender de outra leitura do navegador.
+        estudante = copiaAnterior;
+        disciplinaAtual = codigoAnterior === undefined
+            ? undefined
+            : estudante.buscarWorkspace(codigoAnterior);
+        filtroAtual = filtroAnterior;
+        campoBuscaDisciplina.value = buscaAnterior;
+        if (erro instanceof Error) {
+            alert(erro.message);
+        } else {
+            alert("Ocorreu um erro ao realizar a operação.");
+        }
+        atualizarTela();
+        return false;
+    }
+    escreverTexto("erro-storage", "");
+    atualizarTela();
+    return true;
+}
+
+function abrirDisciplina(workspace?: Workspace): void {
+    disciplinaAtual = workspace;
+    filtroAtual = "todos";
+    campoBuscaDisciplina.value = "";
+    alternarMenuLateral(false);
+    pegarElemento<HTMLDialogElement>("modal-busca").close();
+    atualizarTela();
+}
+
+function criarBotaoDisciplina(codigo: string, textoBotao: string): HTMLButtonElement {
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "w-full text-left rounded-xl border border-primario/20 p-3 hover:bg-claro dark:hover:bg-slate-800";
+    botao.textContent = textoBotao;
+    botao.onclick = function () {
+        const ws = estudante.buscarWorkspace(codigo);
+        abrirDisciplina(ws);
+    };
+    return botao;
+}
+
+function preencherLista(idContainer: string, elementos: HTMLElement[], mensagemVazia: string): void {
+    const container = pegarElemento(idContainer);
+    if (elementos.length === 0) {
+        container.replaceChildren(mensagemVazia);
+    } else {
+        container.replaceChildren(...elementos);
+    }
+}
+
+function criarResumoItem(item: AcoesItemAcademico): HTMLButtonElement {
+    const ws = estudante.buscarWorkspace(item.getWorkspaceId());
+    const prazo = item.obterPrazo();
+    let detalhe = item.getDescricao();
+    if (prazo !== undefined) {
+        detalhe = prazo.toLocaleDateString("pt-BR");
+    }
+
+    let legenda = "";
+    if (ws !== undefined) {
+        legenda = ws.nome + " · ";
+    }
+    legenda = legenda + item.getTitulo();
+    if (detalhe !== "") {
+        legenda = legenda + " · " + detalhe;
+    }
+
+    return criarBotaoDisciplina(item.getWorkspaceId(), legenda);
+}
+
+function mostrarDashboard(): void {
+    const proximosPrazos = estudante.listarProximosPrazosDaSemana();
+    const emAtraso = estudante.listarEmAtraso();
+    const lembretesFixados = estudante.listarLembretesFixados();
+
+    escreverTexto("metrica-semana", proximosPrazos.length);
+    escreverTexto("metrica-atraso", emAtraso.length);
+    escreverTexto("metrica-fixados", lembretesFixados.length);
+    escreverTexto("metrica-concluidas", estudante.contarConcluidosNaSemana() + " / " + estudante.contarConcluidosNoMes());
+
+    const botoesSemana: HTMLButtonElement[] = [];
+    for (const item of proximosPrazos) {
+        botoesSemana.push(criarResumoItem(item));
+    }
+    preencherLista("dashboard-lista-semana", botoesSemana, "Nenhum prazo nos próximos 7 dias.");
+
+    const botoesAtraso: HTMLButtonElement[] = [];
+    for (const item of emAtraso) {
+        botoesAtraso.push(criarResumoItem(item));
+    }
+    preencherLista("dashboard-lista-atraso", botoesAtraso, "Nenhuma tarefa em atraso.");
+
+    const botoesFixados: HTMLButtonElement[] = [];
+    for (const item of lembretesFixados) {
+        botoesFixados.push(criarResumoItem(item));
+    }
+    preencherLista("dashboard-mural-fixados", botoesFixados, "Nenhum lembrete fixado.");
+
+    const botoesPendentes: HTMLButtonElement[] = [];
+    for (const resumo of estudante.contarPendentesPorDisciplina()) {
+        const textoResumo = resumo.nome + " · " + resumo.pendentes + " pendente(s)";
+        botoesPendentes.push(criarBotaoDisciplina(resumo.codigo, textoResumo));
+    }
+    preencherLista("dashboard-pendentes-disciplina", botoesPendentes, "Nenhuma disciplina cadastrada.");
+}
+
+function criarLinhaPasso(
+    containerPassos: HTMLElement,
+    tipo: string,
+    indice: number,
+    legenda: string,
+    marcado: boolean,
+    aoMarcar: (valor: boolean) => void
+): void {
+    const label = document.createElement("label");
+    label.className = "block text-sm";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.dataset.idx = String(indice);
+    checkbox.dataset.tipo = tipo;
+    checkbox.checked = marcado;
+    if (tipo === "etapa" && marcado) {
+        checkbox.disabled = true;
+    }
+
+    checkbox.onchange = function () {
+        executarESalvar(function () {
+            aoMarcar(checkbox.checked);
+        });
+    };
+
+    label.append(checkbox, " " + legenda);
+    containerPassos.append(label);
+}
+
+function criarCartaoItem(workspace: Workspace, item: AcoesItemAcademico): HTMLElement {
+    const template = pegarElemento<HTMLTemplateElement>("modelo-item");
+    const cartao = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+
+    const campoCategoria = cartao.querySelector<HTMLElement>('[data-campo="categoria"]')!;
+    const campoTitulo = cartao.querySelector<HTMLElement>('[data-campo="titulo"]')!;
+    const campoDescricao = cartao.querySelector<HTMLElement>('[data-campo="descricao"]')!;
+    const campoResumo = cartao.querySelector<HTMLElement>('[data-campo="resumo"]')!;
+    const campoEquipe = cartao.querySelector<HTMLElement>('[data-campo="equipe"]')!;
+    const containerPassos = cartao.querySelector<HTMLElement>('[data-campo="passos"]')!;
+
+    const botaoConcluir = cartao.querySelector<HTMLButtonElement>('[data-btn="concluir"]')!;
+    const botaoFixar = cartao.querySelector<HTMLButtonElement>('[data-btn="fixar"]')!;
+    const botaoExcluir = cartao.querySelector<HTMLButtonElement>('[data-btn="excluir"]')!;
+
+    let cabecalho = item.obterCategoria();
+    if (item.estaConcluido()) {
+        cabecalho = cabecalho + " · Concluída";
+    } else if (item.verificarSeAtrasada()) {
+        cabecalho = cabecalho + " · Atrasada";
+    }
+
+    campoCategoria.textContent = cabecalho;
+    campoTitulo.textContent = item.getTitulo();
+    campoDescricao.textContent = item.getDescricao();
+    campoResumo.textContent = item.obterExibicaoFormatada();
+
+    if (item instanceof AtividadePratica) {
+        const checklist = item.listarChecklist();
+        for (let i = 0; i < checklist.length; i++) {
+            const passo = checklist[i];
+            criarLinhaPasso(containerPassos, "checklist", i, passo.descricao, passo.feita, function (valor) {
+                item.definirPasso(i, valor);
+            });
+        }
+
+        const linkEntrega = item.obterLinkEntrega();
+        if (linkEntrega) {
+            const ancora = cartao.querySelector("a")!;
+            ancora.href = linkEntrega;
+            ancora.hidden = false;
+        }
+    }
+
+    if (item instanceof TrabalhoEmGrupo) {
+        const colegas = item.getColegasDeEquipe().join(", ");
+        campoEquipe.textContent = "Papel: " + item.getPapelDoAluno() + " · Equipe: " + colegas;
+
+        const etapas = item.getEtapas();
+        for (let i = 0; i < etapas.length; i++) {
+            const etapa = etapas[i];
+            const legenda = etapa.titulo + " (" + etapa.responsavel + ")";
+            criarLinhaPasso(containerPassos, "etapa", i, legenda, etapa.entregue, function () {
+                item.marcarEtapaComoEntregue(i);
+            });
+        }
+    }
+
+    if (item instanceof Lembrete) {
+        botaoFixar.hidden = false;
+        if (item.estaFixado()) {
+            botaoFixar.textContent = "Desafixar";
+        } else {
+            botaoFixar.textContent = "Fixar";
+        }
+        botaoFixar.onclick = function () {
+            executarESalvar(function () {
+                item.alternarFixacao();
+            });
+        };
+    }
+
+    if (item.exigeEntrega() && !item.estaConcluido()) {
+        botaoConcluir.hidden = false;
+        botaoConcluir.onclick = function () {
+            executarESalvar(function () {
+                item.marcarComoConcluida();
+            });
+        };
+    } else {
+        botaoConcluir.remove();
+    }
+
+    botaoExcluir.onclick = function () {
+        executarESalvar(function () {
+            workspace.removerItem(item.getId());
+        });
+    };
+
+    return cartao;
+}
+
+function mostrarDisciplina(workspace: Workspace): void {
+    escreverTexto("ws-titulo", workspace.nome);
+    escreverTexto("ws-codigo", workspace.codigo);
+    escreverTexto("ws-professor", workspace.professor);
+    escreverTexto("ws-sala", workspace.salaOuLink ?? "–");
+    escreverTexto("ws-horario", workspace.horario ?? "–");
+    escreverTexto("ws-total-atividades", workspace.totalDeAtividades());
+
+    const porcentagem = Math.round(workspace.taxaDeConclusao());
+    escreverTexto("ws-progresso-texto", porcentagem + "%");
+    const barraProgresso = pegarElemento("ws-progresso-barra");
+    barraProgresso.style.width = porcentagem + "%";
+    if (barraProgresso.parentElement) {
+        barraProgresso.parentElement.setAttribute("aria-valuenow", String(porcentagem));
+    }
+
+    let filtrados = workspace.listarItens();
+    if (filtroAtual === "pendentes") {
+        filtrados = workspace.listarPendentes();
+    } else if (filtroAtual === "concluidas") {
+        filtrados = workspace.listarConcluidos();
+    } else if (filtroAtual === "fixados") {
+        filtrados = workspace.listarLembretesFixados();
+    }
+
+    const encontradosNaBusca = workspace.buscarPorTexto(campoBuscaDisciplina.value);
+
+    let ordenados: AcoesItemAcademico[];
+    const ordemEscolhida = seletorOrdenacao.value as Ordem;
+    if (ordemEscolhida === "cadastro") {
+        ordenados = workspace.ordenarPorDataCadastro();
+    } else if (ordemEscolhida === "origem") {
+        ordenados = workspace.ordenarPorOrigem();
+    } else {
+        ordenados = workspace.ordenarPorPrazo();
+    }
+
+    const cartoes: HTMLElement[] = [];
+    for (const item of ordenados) {
+        if (filtrados.includes(item) && encontradosNaBusca.includes(item)) {
+            cartoes.push(criarCartaoItem(workspace, item));
+        }
+    }
+
+    preencherLista("ws-lista-itens", cartoes, "Nenhum item encontrado.");
+}
+
+function atualizarTela(): void {
+    escreverTexto("perfil-nome", estudante.getNome());
+
+    const estaNoDashboard = disciplinaAtual === undefined;
+    pegarElemento("view-dashboard").classList.toggle("hidden", !estaNoDashboard);
+    pegarElemento("view-workspace").classList.toggle("hidden", estaNoDashboard);
+    pegarElemento("nav-dashboard").classList.toggle("active", estaNoDashboard);
+
+    const resumosPendentes = estudante.contarPendentesPorDisciplina();
+    const itensMenu: HTMLLIElement[] = [];
+
+    for (const ws of estudante.listarWorkspaces()) {
+        const li = document.createElement("li");
+
+        let qtdPendentes = 0;
+        for (const resumo of resumosPendentes) {
+            if (resumo.codigo === ws.codigo) {
+                qtdPendentes = resumo.pendentes;
+                break;
+            }
+        }
+
+        let textoMenu = ws.nome + " · " + qtdPendentes;
+        if (ws.listarAtrasados().length > 0) {
+            textoMenu = textoMenu + " · Em atraso";
+        }
+
+        const botao = criarBotaoDisciplina(ws.codigo, textoMenu);
+        if (ws === disciplinaAtual) {
+            botao.classList.add("font-bold");
+        }
+        li.append(botao);
+        itensMenu.push(li);
+    }
+
+    pegarElemento("lista-workspaces-sidebar").replaceChildren(...itensMenu);
+
+    if (disciplinaAtual !== undefined) {
+        mostrarDisciplina(disciplinaAtual);
+    } else {
+        mostrarDashboard();
+    }
+
+    for (const botao of botoesFiltro) {
+        const ativo = botao.dataset.filtro === filtroAtual;
+        botao.classList.toggle("active", ativo);
+        botao.setAttribute("aria-pressed", String(ativo));
+    }
+}
+
+function lerCampo(dados: FormData, nomeCampo: string): string {
+    const valor = dados.get(nomeCampo);
+    if (valor === null) {
+        return "";
+    }
+    return String(valor).trim();
+}
+
+function separarLinhas(texto: string, separador: string): string[] {
+    const partes = texto.split(separador);
+    const resultado: string[] = [];
+    for (const parte of partes) {
+        const limpa = parte.trim();
+        if (limpa !== "") {
+            resultado.push(limpa);
+        }
+    }
+    return resultado;
+}
+
+function converterDataFormulario(textoData: string): Date {
+    const data = new Date(textoData + "T23:59:59");
+    if (Number.isNaN(data.getTime())) {
+        throw new Error("Informe uma data válida.");
+    }
+    return data;
+}
+
+function processarCadastro(formulario: HTMLFormElement): void {
+    const dados = new FormData(formulario);
+    const titulo = lerCampo(dados, "titulo");
+    const descricao = lerCampo(dados, "descricao");
+
+    if (formulario.id === "form-disciplina") {
+        const codigo = lerCampo(dados, "codigo");
+        const nome = lerCampo(dados, "nome");
+        const professor = lerCampo(dados, "professor");
+        const sala = lerCampo(dados, "salaOuLink") || undefined;
+        const horario = lerCampo(dados, "horario") || undefined;
+
+        const novoWorkspace = new Workspace(codigo, nome, professor, sala, horario);
+        estudante.adicionarWorkspace(novoWorkspace);
+        disciplinaAtual = novoWorkspace;
+        filtroAtual = "todos";
+        campoBuscaDisciplina.value = "";
+    } else if (disciplinaAtual !== undefined) {
+        const codigoWs = disciplinaAtual.codigo;
+
+        if (formulario.id === "form-atividade") {
+            const prazo = converterDataFormulario(lerCampo(dados, "dataLimite"));
+            const origem = lerCampo(dados, "origem") === "AUTOESTUDO" ? "AUTOESTUDO" : "PROFESSOR";
+            const linkEntrega = lerCampo(dados, "linkEntrega");
+
+            const linhasChecklist = separarLinhas(lerCampo(dados, "checklist"), "\n");
+            const passos = [];
+            for (const textoPasso of linhasChecklist) {
+                passos.push({ descricao: textoPasso, feita: false });
+            }
+
+            const atividade = new AtividadePratica(titulo, descricao, codigoWs, prazo, origem, passos, linkEntrega);
+            disciplinaAtual.adicionarItem(atividade);
+        } else if (formulario.id === "form-grupo") {
+            const prazo = converterDataFormulario(lerCampo(dados, "dataLimite"));
+            const papel = lerCampo(dados, "papelDoAluno");
+            const colegas = separarLinhas(lerCampo(dados, "colegas"), ",");
+
+            const grupo = new TrabalhoEmGrupo(titulo, descricao, codigoWs, prazo, papel, colegas);
+
+            const linhasEtapas = separarLinhas(lerCampo(dados, "etapas"), "\n");
+            for (const linha of linhasEtapas) {
+                const posicaoTraco = linha.indexOf(" - ");
+                let nomeEtapa = linha;
+                let responsavel = "Equipe";
+
+                if (posicaoTraco >= 0) {
+                    nomeEtapa = linha.slice(0, posicaoTraco).trim();
+                    responsavel = linha.slice(posicaoTraco + 3).trim() || "Equipe";
+                }
+
+                if (nomeEtapa === "") {
+                    throw new Error("O título da etapa não pode ficar vazio.");
+                }
+                grupo.adicionarEtapa(nomeEtapa, responsavel);
+            }
+
+            disciplinaAtual.adicionarItem(grupo);
+        } else if (formulario.id === "form-lembrete") {
+            const textoAviso = lerCampo(dados, "dataAviso");
+            const dataAviso = textoAviso !== "" ? converterDataFormulario(textoAviso) : undefined;
+            const etiqueta = lerCampo(dados, "etiqueta") || "Aviso";
+            const fixado = dados.has("fixado");
+
+            const lembrete = new Lembrete(titulo, descricao, codigoWs, etiqueta, dataAviso, fixado);
+            disciplinaAtual.adicionarItem(lembrete);
+        }
+    }
+
+}
+
+function alternarMenuLateral(aberto: boolean): void {
+    pegarElemento("sidebar").classList.toggle("-translate-x-full", !aberto);
+    pegarElemento("sidebar-overlay").classList.toggle("hidden", !aberto);
+    pegarElemento("btn-toggle-sidebar").setAttribute("aria-expanded", String(aberto));
+}
+
+function executarBuscaGlobal(): void {
+    const termo = pegarElemento<HTMLInputElement>("input-busca-global").value.trim();
+    const botoesResultado: HTMLButtonElement[] = [];
+
+    if (termo !== "") {
+        for (const ws of estudante.listarWorkspaces()) {
+            const encontrados = ws.buscarPorTexto(termo);
+            for (const item of encontrados) {
+                botoesResultado.push(criarResumoItem(item));
+            }
+        }
+    }
+
+    const mensagemVazia = termo !== "" ? "Nenhum item encontrado." : "Digite um termo para buscar em todas as disciplinas.";
+    preencherLista("resultados-busca-global", botoesResultado, mensagemVazia);
+}
+
+// --- Configuração dos eventos da página ---
+
+const idsFormularios = ["form-disciplina", "form-atividade", "form-grupo", "form-lembrete"];
+for (const idForm of idsFormularios) {
+    const form = pegarElemento<HTMLFormElement>(idForm);
+    form.addEventListener("submit", function (evento) {
+        evento.preventDefault();
+        const sucesso = executarESalvar(function () {
+            processarCadastro(form);
+        });
+        if (sucesso) {
+            form.reset();
+            form.closest("dialog")?.close();
+            if (form.id === "form-disciplina") {
+                alternarMenuLateral(false);
+            }
+        }
+    });
+}
+
+for (const botao of Array.from(document.getElementsByTagName("button"))) {
+    const modalParaAbrir = botao.dataset.abrir;
+    const modalParaFechar = botao.dataset.closeModal;
+
+    if (modalParaAbrir) {
+        botao.onclick = function () {
+            if (modalParaAbrir === "modal-busca") {
+                executarBuscaGlobal();
+            }
+            pegarElemento<HTMLDialogElement>(modalParaAbrir).showModal();
+        };
+    }
+
+    if (modalParaFechar) {
+        botao.onclick = function () {
+            pegarElemento<HTMLDialogElement>(modalParaFechar).close();
+        };
+    }
+}
+
+for (const botao of botoesFiltro) {
+    botao.onclick = function () {
+        filtroAtual = (botao.dataset.filtro as Filtro) ?? "todos";
+        atualizarTela();
+    };
+}
+
+pegarElemento("input-busca-global").oninput = executarBuscaGlobal;
+campoBuscaDisciplina.oninput = atualizarTela;
+seletorOrdenacao.onchange = atualizarTela;
+
+function voltarAoDashboard(evento: Event): void {
+    evento.preventDefault();
+    abrirDisciplina(undefined);
+}
+pegarElemento("logo").onclick = voltarAoDashboard;
+pegarElemento("nav-dashboard").onclick = voltarAoDashboard;
+
+pegarElemento("btn-excluir-disciplina").onclick = function () {
+    if (disciplinaAtual !== undefined && confirm("Excluir esta disciplina e todos os seus itens?")) {
+        const codigoParaExcluir = disciplinaAtual.codigo;
+        executarESalvar(function () {
+            estudante.removerWorkspace(codigoParaExcluir);
+            disciplinaAtual = undefined;
+        });
+    }
+};
+
+pegarElemento("btn-resetar-dados").onclick = function () {
+    if (confirm("Restaurar os dados iniciais?")) {
+        try {
+            const inicial = criarCenarioInicial();
+            salvarEstudante(inicial);
+            estudante = inicial;
+            gravacaoBloqueada = false;
+            escreverTexto("erro-storage", "");
+            abrirDisciplina(undefined);
+        } catch {
+            escreverTexto("erro-storage", "Não foi possível restaurar os dados iniciais.");
+        }
+    }
+};
+
+pegarElemento("btn-toggle-sidebar").onclick = function () {
+    const estaFechado = pegarElemento("sidebar").classList.contains("-translate-x-full");
+    alternarMenuLateral(estaFechado);
+};
+pegarElemento("sidebar-overlay").onclick = function () {
+    alternarMenuLateral(false);
+};
+window.matchMedia("(min-width: 1024px)").onchange = function () {
+    alternarMenuLateral(false);
+};
+
+document.addEventListener("keydown", function (evento) {
+    if (evento.key === "Escape") {
+        alternarMenuLateral(false);
+    }
+    if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === "k") {
+        evento.preventDefault();
+        pegarElemento("btn-busca-global").click();
+    }
 });
 
-// 3. MENU LATERAL, FUNCIONALIDADE MOBILE
-const btnToggleSidebar = document.getElementById('btn-toggle-sidebar') as HTMLButtonElement | null;
-const sidebar = document.getElementById('sidebar') as HTMLElement | null;
-const sidebarOverlay = document.getElementById('sidebar-overlay') as HTMLElement | null;
-
-function abrirSidebar(): void {
-  if (!sidebar || !sidebarOverlay || !btnToggleSidebar) return;
-  sidebar.classList.remove('-translate-x-full');
-  sidebarOverlay.classList.remove('hidden');
-  btnToggleSidebar.setAttribute('aria-expanded', 'true');
+try {
+    const temaSalvo = localStorage.getItem("theme");
+    document.documentElement.classList.toggle("dark", temaSalvo === "dark");
+} catch {
+    // Ignora se o navegador bloquear leitura do tema
 }
 
-function fecharSidebar(): void {
-  if (!sidebar || !sidebarOverlay || !btnToggleSidebar) return;
-  sidebar.classList.add('-translate-x-full');
-  sidebarOverlay.classList.add('hidden');
-  btnToggleSidebar.setAttribute('aria-expanded', 'false');
-}
-
-function sidebarEstaAberta(): boolean {
-  return sidebar !== null && !sidebar.classList.contains('-translate-x-full');
-}
-
-if (btnToggleSidebar && sidebar && sidebarOverlay) {
-  btnToggleSidebar.setAttribute('aria-expanded', 'false');
-
-  // Botão ☰ abre e fecha o menu
-  btnToggleSidebar.addEventListener('click', () => {
-    if (sidebarEstaAberta()) {
-      fecharSidebar();
-    } else {
-      abrirSidebar();
+pegarElemento("btn-theme-toggle").onclick = function () {
+    const modoEscuro = document.documentElement.classList.toggle("dark");
+    try {
+        localStorage.setItem("theme", modoEscuro ? "dark" : "light");
+    } catch {
+        escreverTexto("erro-storage", "O navegador não pôde salvar o tema.");
     }
-  });
+};
 
-  // Clicar no fundo escurecido fecha o menu
-  sidebarOverlay.addEventListener('click', fecharSidebar);
-
-  // Tecla Esc fecha o menu
-  document.addEventListener('keydown', (evento: KeyboardEvent) => {
-    if (evento.key === 'Escape' && sidebarEstaAberta()) {
-      fecharSidebar();
-    }
-  });
-
-  // Ao clicar em um link do menu, fecha (útil no celular)
-  sidebar.querySelectorAll<HTMLAnchorElement>('a').forEach((link) => {
-    link.addEventListener('click', () => {
-      if (window.matchMedia('(max-width: 1023px)').matches) {
-        fecharSidebar();
-      }
-    });
-  });
-
-  // Se a tela crescer para desktop com o menu aberto, limpa o estado do celular
-  window.matchMedia('(min-width: 1024px)').addEventListener('change', (e: MediaQueryListEvent) => {
-    if (e.matches) {
-      fecharSidebar();
-    }
-  });
-}
+atualizarTela();

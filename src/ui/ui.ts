@@ -5,7 +5,7 @@ import { AtividadePratica } from "../dominio/atividade-academico";
 import { TrabalhoEmGrupo } from "../dominio/trabalho-em-grupo";
 import { Lembrete } from "../dominio/lembrete";
 import { Workspace } from "../dominio/workspace";
-import { carregarEstudante, criarCenarioInicial, salvarEstudante } from "./estado-local";
+import {carregarEstudante, copiarEstudante,criarCenarioInicial,salvarEstudante} from "./estado-local";
 
 function pegarElemento<T extends HTMLElement = HTMLElement>(id: string): T {
     const el = document.getElementById(id);
@@ -19,13 +19,17 @@ function escreverTexto(id: string, valor: string | number): void {
     pegarElemento(id).textContent = String(valor);
 }
 
+// Um erro de leitura não autoriza substituir os dados existentes.
+let gravacaoBloqueada = false;
+
 function carregarDadosIniciais(): Estudante {
     try {
         return carregarEstudante();
     } catch {
+        gravacaoBloqueada = true;
         escreverTexto(
             "erro-storage",
-            "Os dados salvos estão corrompidos. Exibindo o cenário inicial (clique em 'Restaurar cenário inicial' para sobrescrever)."
+            "Não foi possível carregar os dados salvos. Exibindo o cenário inicial somente para consulta. A gravação está bloqueada; use 'Restaurar cenário inicial' se quiser substituir os dados anteriores."
         );
         return criarCenarioInicial();
     }
@@ -39,27 +43,51 @@ const campoBuscaDisciplina = pegarElemento<HTMLInputElement>("input-busca-ws");
 const seletorOrdenacao = pegarElemento<HTMLSelectElement>("select-ordenacao-ws");
 const botoesFiltro = Array.from(pegarElemento("filtros").getElementsByTagName("button"));
 
-function executarESalvar(acao: () => void): void {
+function executarESalvar(acao: () => void): boolean {
+    if (gravacaoBloqueada) {
+        alert("A gravação está bloqueada para preservar os dados anteriores. Use 'Restaurar cenário inicial' para substituí-los explicitamente.");
+        atualizarTela();
+        return false;
+    }
+
+    let copiaAnterior: Estudante;
+    try {
+        copiaAnterior = copiarEstudante(estudante);
+    } catch {
+        alert("Não foi possível preparar a alteração. Os dados foram mantidos.");
+        atualizarTela();
+        return false;
+    }
+    const codigoAnterior = disciplinaAtual?.codigo;
+    const filtroAnterior = filtroAtual;
+    const buscaAnterior = campoBuscaDisciplina.value;
+
     try {
         acao();
         try {
             salvarEstudante(estudante);
-            escreverTexto("erro-storage", "");
         } catch {
-            estudante = carregarDadosIniciais();
-            if (disciplinaAtual !== undefined) {
-                disciplinaAtual = estudante.buscarWorkspace(disciplinaAtual.codigo);
-            }
-            throw new Error("Não foi possível salvar no navegador. A alteração foi desfeita.");
+            throw new Error("Não foi possível salvar no navegador. A alteração foi desfeita; os campos preenchidos foram mantidos.");
         }
     } catch (erro) {
+        // Restaura a cópia em memória, sem depender de outra leitura do navegador.
+        estudante = copiaAnterior;
+        disciplinaAtual = codigoAnterior === undefined
+            ? undefined
+            : estudante.buscarWorkspace(codigoAnterior);
+        filtroAtual = filtroAnterior;
+        campoBuscaDisciplina.value = buscaAnterior;
         if (erro instanceof Error) {
             alert(erro.message);
         } else {
             alert("Ocorreu um erro ao realizar a operação.");
         }
+        atualizarTela();
+        return false;
     }
+    escreverTexto("erro-storage", "");
     atualizarTela();
+    return true;
 }
 
 function abrirDisciplina(workspace?: Workspace): void {
@@ -409,7 +437,9 @@ function processarCadastro(formulario: HTMLFormElement): void {
 
         const novoWorkspace = new Workspace(codigo, nome, professor, sala, horario);
         estudante.adicionarWorkspace(novoWorkspace);
-        abrirDisciplina(novoWorkspace);
+        disciplinaAtual = novoWorkspace;
+        filtroAtual = "todos";
+        campoBuscaDisciplina.value = "";
     } else if (disciplinaAtual !== undefined) {
         const codigoWs = disciplinaAtual.codigo;
 
@@ -462,11 +492,6 @@ function processarCadastro(formulario: HTMLFormElement): void {
         }
     }
 
-    formulario.reset();
-    const dialogo = formulario.closest("dialog");
-    if (dialogo !== null) {
-        dialogo.close();
-    }
 }
 
 function alternarMenuLateral(aberto: boolean): void {
@@ -499,9 +524,16 @@ for (const idForm of idsFormularios) {
     const form = pegarElemento<HTMLFormElement>(idForm);
     form.addEventListener("submit", function (evento) {
         evento.preventDefault();
-        executarESalvar(function () {
+        const sucesso = executarESalvar(function () {
             processarCadastro(form);
         });
+        if (sucesso) {
+            form.reset();
+            form.closest("dialog")?.close();
+            if (form.id === "form-disciplina") {
+                alternarMenuLateral(false);
+            }
+        }
     });
 }
 
@@ -548,7 +580,7 @@ pegarElemento("btn-excluir-disciplina").onclick = function () {
         const codigoParaExcluir = disciplinaAtual.codigo;
         executarESalvar(function () {
             estudante.removerWorkspace(codigoParaExcluir);
-            abrirDisciplina(undefined);
+            disciplinaAtual = undefined;
         });
     }
 };
@@ -559,6 +591,7 @@ pegarElemento("btn-resetar-dados").onclick = function () {
             const inicial = criarCenarioInicial();
             salvarEstudante(inicial);
             estudante = inicial;
+            gravacaoBloqueada = false;
             escreverTexto("erro-storage", "");
             abrirDisciplina(undefined);
         } catch {

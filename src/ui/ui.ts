@@ -38,6 +38,7 @@ function carregarDadosIniciais(): Estudante {
 let estudante = carregarDadosIniciais();
 let disciplinaAtual: Workspace | undefined = undefined;
 let filtroAtual: Filtro = "todos";
+let itemEmEdicaoId: string | undefined = undefined;
 
 const campoBuscaDisciplina = pegarElemento<HTMLInputElement>("input-busca-ws");
 const seletorOrdenacao = pegarElemento<HTMLSelectElement>("select-ordenacao-ws");
@@ -221,7 +222,7 @@ function criarCartaoItem(workspace: Workspace, item: AcoesItemAcademico): HTMLEl
     const botaoConcluir = cartao.querySelector<HTMLButtonElement>('[data-btn="concluir"]')!;
     const botaoFixar = cartao.querySelector<HTMLButtonElement>('[data-btn="fixar"]')!;
     const botaoExcluir = cartao.querySelector<HTMLButtonElement>('[data-btn="excluir"]')!;
-
+    const botaoEditar = cartao.querySelector<HTMLButtonElement>('[data-btn="editar"]')!;
     let cabecalho = item.obterCategoria();
     if (item.estaConcluido()) {
         cabecalho = cabecalho + " · Concluída";
@@ -300,6 +301,15 @@ function criarCartaoItem(workspace: Workspace, item: AcoesItemAcademico): HTMLEl
         botaoConcluir.remove();
     }
 
+    if(item instanceof AtividadePratica && !item.estaConcluido()){
+        botaoEditar.hidden = false;
+
+        botaoEditar.onclick = function(){
+            abrirEdicao(item);
+        };
+    }else{
+        botaoEditar.remove();
+    }
     botaoExcluir.onclick = function () {
         executarESalvar(function () {
             workspace.removerItem(item.getId());
@@ -433,6 +443,98 @@ function converterDataFormulario(textoData: string): Date {
     }
     return data;
 }
+function definirValorCampo(
+    formulario: HTMLFormElement,
+    nome: string,
+    valor: string
+): void {
+    const campo = formulario.elements.namedItem(nome);
+
+    if (
+        campo instanceof HTMLInputElement ||
+        campo instanceof HTMLTextAreaElement ||
+        campo instanceof HTMLSelectElement
+    ) {
+        campo.value = valor;
+    }
+}
+
+function formatarDataFormulario(data: Date): string {
+    const ano = data.getFullYear();
+    const mes = String(data.getMonth() + 1).padStart(2, "0");
+    const dia = String(data.getDate()).padStart(2, "0");
+
+    return `${ano}-${mes}-${dia}`;
+}
+
+function abrirEdicao(item: AcoesItemAcademico): void {
+    if (item.estaConcluido()) {
+        return;
+    }
+
+    itemEmEdicaoId = item.getId();
+
+    if (item instanceof TrabalhoEmGrupo) {
+        const formulario = pegarElemento<HTMLFormElement>("form-grupo");
+
+        definirValorCampo(formulario, "titulo", item.getTitulo());
+        definirValorCampo(formulario, "descricao", item.getDescricao());
+        definirValorCampo(
+            formulario,
+            "dataLimite",
+            formatarDataFormulario(item.obterPrazo()!)
+        );
+        definirValorCampo(formulario, "papelDoAluno", item.getPapelDoAluno());
+        definirValorCampo(
+            formulario,
+            "colegas",
+            item.getColegasDeEquipe().join(", ")
+        );
+
+        const textoEtapas = item.getEtapas()
+            .map((etapa) => `${etapa.titulo} - ${etapa.responsavel}`)
+            .join("\n");
+
+        definirValorCampo(formulario, "etapas", textoEtapas);
+
+        pegarElemento<HTMLElement>("titulo-modal-grupo").textContent =
+            "Editar trabalho em grupo";
+
+        pegarElemento<HTMLDialogElement>("modal-grupo").showModal();
+
+    } else if (item instanceof AtividadePratica) {
+        const formulario = pegarElemento<HTMLFormElement>("form-atividade");
+
+        definirValorCampo(formulario, "titulo", item.getTitulo());
+        definirValorCampo(formulario, "descricao", item.getDescricao());
+        definirValorCampo(
+            formulario,
+            "dataLimite",
+            formatarDataFormulario(item.obterPrazo()!)
+        );
+        definirValorCampo(
+            formulario,
+            "origem",
+            item.obterOrigem() ?? "PROFESSOR"
+        );
+
+        const textoChecklist = item.listarChecklist()
+            .map((passo) => passo.descricao)
+            .join("\n");
+
+        definirValorCampo(formulario, "checklist", textoChecklist);
+        definirValorCampo(
+            formulario,
+            "linkEntrega",
+            item.obterLinkEntrega() ?? ""
+        );
+
+        pegarElemento<HTMLElement>("titulo-modal-atividade").textContent =
+            "Editar atividade prática";
+
+        pegarElemento<HTMLDialogElement>("modal-atividade").showModal();
+    }
+}
 
 function processarCadastro(formulario: HTMLFormElement): void {
     const dados = new FormData(formulario);
@@ -458,23 +560,32 @@ function processarCadastro(formulario: HTMLFormElement): void {
             const prazo = converterDataFormulario(lerCampo(dados, "dataLimite"));
             const origem = lerCampo(dados, "origem") === "AUTOESTUDO" ? "AUTOESTUDO" : "PROFESSOR";
             const linkEntrega = lerCampo(dados, "linkEntrega");
-
             const linhasChecklist = separarLinhas(lerCampo(dados, "checklist"), "\n");
             const passos = [];
             for (const textoPasso of linhasChecklist) {
                 passos.push({ descricao: textoPasso, feita: false });
             }
 
-            const atividade = new AtividadePratica(titulo, descricao, codigoWs, prazo, origem, passos, linkEntrega);
-            disciplinaAtual.adicionarItem(atividade);
+            if(itemEmEdicaoId !== undefined){
+                const original = disciplinaAtual.buscarItem(itemEmEdicaoId);
+                if(
+                    !(original instanceof AtividadePratica) ||
+                    original instanceof TrabalhoEmGrupo
+                ){ throw new Error("A atividade que você está tentando editar não foi encontrada");
+                }
+
+                const atividadeAtualizada = original.criarVersaoEditada(titulo, descricao, prazo, origem, passos, linkEntrega);
+                disciplinaAtual.substituirItem(itemEmEdicaoId, atividadeAtualizada);
+            } else{
+                const atividade = new AtividadePratica(titulo, descricao, codigoWs, prazo, origem, passos, linkEntrega);
+                disciplinaAtual.adicionarItem(atividade);
+            }
         } else if (formulario.id === "form-grupo") {
             const prazo = converterDataFormulario(lerCampo(dados, "dataLimite"));
             const papel = lerCampo(dados, "papelDoAluno");
             const colegas = separarLinhas(lerCampo(dados, "colegas"), ",");
-
-            const grupo = new TrabalhoEmGrupo(titulo, descricao, codigoWs, prazo, papel, colegas);
-
             const linhasEtapas = separarLinhas(lerCampo(dados, "etapas"), "\n");
+            const etapas = [];
             for (const linha of linhasEtapas) {
                 const posicaoTraco = linha.indexOf(" - ");
                 let nomeEtapa = linha;
@@ -488,16 +599,24 @@ function processarCadastro(formulario: HTMLFormElement): void {
                 if (nomeEtapa === "") {
                     throw new Error("O título da etapa não pode ficar vazio.");
                 }
-                grupo.adicionarEtapa(nomeEtapa, responsavel);
+                etapas.push({titulo: nomeEtapa, responsavel, entregue: false});
             }
-
-            disciplinaAtual.adicionarItem(grupo);
-        } else if (formulario.id === "form-lembrete") {
+            if(itemEmEdicaoId !== undefined){
+                const original = disciplinaAtual.buscarItem(itemEmEdicaoId);
+                if(!(original instanceof TrabalhoEmGrupo)){
+                    throw new Error("O trabalho em grupo que você está tentando editar não foi encontrado.")
+                }
+                const grupoAtualizado = original.criarVersaoEditadaGrupo(titulo, descricao, prazo, papel, colegas, etapas, original.obterOrigem() ?? "PROFESSOR", original.listarChecklist(), original.obterLinkEntrega());
+                disciplinaAtual.substituirItem(itemEmEdicaoId, grupoAtualizado);
+            } else {const grupo = new TrabalhoEmGrupo(titulo, descricao, codigoWs, prazo, papel, colegas);
+                for(const etapa of etapas){grupo.adicionarEtapa(etapa.titulo, etapa.responsavel);}
+                disciplinaAtual.adicionarItem(grupo);
+            }
+         } else if (formulario.id === "form-lembrete") {
             const textoAviso = lerCampo(dados, "dataAviso");
             const dataAviso = textoAviso !== "" ? converterDataFormulario(textoAviso) : undefined;
             const etiqueta = lerCampo(dados, "etiqueta") || "Aviso";
             const fixado = dados.has("fixado");
-
             const lembrete = new Lembrete(titulo, descricao, codigoWs, etiqueta, dataAviso, fixado);
             disciplinaAtual.adicionarItem(lembrete);
         }
@@ -541,7 +660,16 @@ for (const idForm of idsFormularios) {
         if (sucesso) {
             form.reset();
             form.closest("dialog")?.close();
-            if (form.id === "form-disciplina") {
+            if (form.id === "form-atividade") {
+                pegarElemento<HTMLElement>("titulo-modal-atividade").textContent = "Nova atividade prática";
+            }
+            if(form.id === "form-grupo"){
+                pegarElemento<HTMLElement>("titulo-modal-grupo").textContent = "Novo trabalho em grupo";
+            }
+            if(itemEmEdicaoId !== undefined){
+                itemEmEdicaoId = undefined;
+            }
+            if(form.id === "form-disciplina"){
                 alternarMenuLateral(false);
             }
         }
@@ -554,6 +682,16 @@ for (const botao of Array.from(document.getElementsByTagName("button"))) {
 
     if (modalParaAbrir) {
         botao.onclick = function () {
+            if (modalParaAbrir === "modal-grupo") {
+                itemEmEdicaoId = undefined;
+                pegarElemento<HTMLFormElement>("form-grupo").reset();
+                pegarElemento<HTMLElement>("titulo-modal-grupo").textContent = "Novo trabalho em grupo";}
+            
+            if (modalParaAbrir === "modal-atividade") {
+                itemEmEdicaoId = undefined;
+                pegarElemento<HTMLFormElement>("form-atividade").reset();
+                pegarElemento<HTMLElement>("titulo-modal-atividade").textContent = "Nova atividade prática";}
+            
             if (modalParaAbrir === "modal-busca") {
                 executarBuscaGlobal();
             }

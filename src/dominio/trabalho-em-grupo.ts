@@ -142,4 +142,56 @@ export class TrabalhoEmGrupo extends AtividadePratica implements AcoesTrabalhoEm
         }
         return copia;
     }
+    criarVersaoEditadaGrupo(
+        titulo: string,
+        descricao: string,
+        prazo: Date,
+        papelDoAluno: string,
+        colegasDeEquipe: Array<string>,
+        etapas: Array<EtapaTrabalho>,
+        origem: Origem,
+        checklist: Array<Passo>,
+        linkEntrega?: string
+    ): TrabalhoEmGrupo {
+        const etapasAtuais = this.getEtapas();
+        const etapasAtualizadas = etapas.map((etapa) => {
+            const existente = etapasAtuais.find(
+            (item) =>
+                item.titulo === etapa.titulo &&
+                item.responsavel === etapa.responsavel
+        );
+
+        return {
+            titulo: etapa.titulo,
+            responsavel: etapa.responsavel,
+            entregue: existente?.entregue ?? false,
+        };
+    });
+
+    const novoTrabalho = new TrabalhoEmGrupo(
+        titulo,
+        descricao,
+        this.workspaceId,
+        prazo,
+        papelDoAluno,
+        colegasDeEquipe,
+        origem,
+        checklist,
+        linkEntrega,
+        {
+            id: this.id,
+            dataCriacao: this.getDataCriacao(),
+        }
+    );
+
+    for (const etapa of etapasAtualizadas) {
+        novoTrabalho.etapas.push({
+            titulo: etapa.titulo,
+            responsavel: etapa.responsavel,
+            entregue: etapa.entregue,
+        });
+}
+
+    return novoTrabalho;
+}
 }

@@ -48,6 +48,24 @@ export class Workspace implements AcoesWorkspace {
         return true;
     }
 
+    substituirItem(id: string, novoItem: AcoesItemAcademico): void {
+       const indice = this.itens.findIndex((item) => item.getId() === id);
+
+       if (indice === -1) {
+         throw new Error("Item não encontrado.");
+       }
+
+       if (novoItem.getId() !== id) {
+         throw new Error("O item substituto deve manter o mesmo identificador.");
+       }
+
+       if (novoItem.getWorkspaceId() !== this.codigo) {
+         throw new Error("O item pertence a outra disciplina.");
+       }
+
+       this.itens[indice] = novoItem;
+    }   
+
     listarItens():Array<AcoesItemAcademico> {
         return [...this.itens];
     }

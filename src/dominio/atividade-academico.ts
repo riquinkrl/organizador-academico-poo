@@ -153,4 +153,18 @@ export class AtividadePratica extends ItemAcademico implements AcoesAtividadePra
     obterLinkEntrega(): string | undefined { 
         return this.linkEntrega; 
     }
+    criarVersaoEditada(titulo: string, descricao: string, prazo: Date, origem: Origem, checklist: Array<Passo>, linkEntrega?: string): AtividadePratica {
+        const checklistAtual = this.listarChecklist();
+        const checklistAtualizado = checklist.map((passo) => {
+        const existente = checklistAtual.find((item) => item.descricao === passo.descricao);
+
+        return {
+            descricao: passo.descricao,
+            feita: existente?.feita ?? false,
+        };
+    });
+
+    return new AtividadePratica(titulo, descricao, this.workspaceId, prazo, origem, checklistAtualizado, linkEntrega,
+        {id: this.id, dataCriacao: this.getDataCriacao(),}
+    );}
 }

@@ -15,4 +15,5 @@ export interface AcoesWorkspace {
     ordenarPorDataCadastro(): Array<AcoesItemAcademico>;
     ordenarPorOrigem(): Array<AcoesItemAcademico>;
     buscarPorTexto(termo:string): Array<AcoesItemAcademico>;
+    substituirItem(id:string, novoItem:AcoesItemAcademico): void;
 }

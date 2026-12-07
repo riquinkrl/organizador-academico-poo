@@ -83,10 +83,16 @@ verificar("ordenarPorPrazo mantém os 4 itens", porPrazo.length === 4);
 verificar("prazo mais próximo primeiro (lista)", porPrazo[0] === lista);
 verificar("depois o seminário", porPrazo[1] === seminario);
 verificar("lembrete da prova aparece em terceiro", porPrazo[2] === prova);
-verificar("material sem prazo fica no final", porPrazo[3] === material)
+verificar("material sem prazo fica no final", porPrazo[3] === material);
+verificar("ordenarPorPrazo mantém os itens sem prazo no final", porPrazo.slice(2).every(item => item.obterPrazo() === undefined));
 verificar("ordenar não bagunça a lista interna", ws.listarItens()[0] === seminario);
 
 verificar("ordenarPorDataCadastro devolve os 4 itens", ws.ordenarPorDataCadastro().length === 4);
+
+const porCadastro = ws.ordenarPorDataCadastro();
+verificar("ordenarPorDataCadastro preserva todos os itens", porCadastro.length == ws.listarItens().length);
+verificar("ordenarPorDataCadastro coloca os amis antigos primeiro", porCadastro.every((item,i) => i === 0 || porCadastro[i - 1].getDataCriacao().getTime() <= item.getDataCriacao().getTime()));
+
 const porOrigem = ws.ordenarPorOrigem();
 verificar("ordenarPorOrigem mantém os 4 itens", porOrigem.length === 4);
 verificar("item com origem PROFESSOR aparece primeiro", porOrigem[0] === lista);
@@ -104,7 +110,7 @@ const ordem = testeOrigem.ordenarPorOrigem();
 verificar("PROFESSOR aparece primeiro", ordem[0] === atividadeProfessor);
 verificar("AUTOESTUDO aparece em segundo", ordem[1] === atividadeAutoestudo);
 verificar("Lembrete sem origem aparece por último", ordem[2] === lembreteTeste);
-
+verificar("ordenação por origem preserva todos os itens", ordem.length === testeOrigem.listarItens().length);
 verificar("busca por título acha o seminário", ws.buscarPorTexto("semin")[0] === seminario);
 verificar("busca ignora maiúsculas", ws.buscarPorTexto("PROVA")[0] === prova);
 verificar("busca na descrição acha a lista", ws.buscarPorTexto("herança")[0] === lista);
@@ -125,14 +131,20 @@ verificar("remover de novo devolve false", ws.removerItem(material.getId()) === 
 // 7. Conclusão e taxa
 console.log("\n--- Conclusão e taxa ---");
 lista.marcarComoConcluida();
-verificar("1 concluído", ws.listarConcluidos().length === 1);
-verificar("taxa de conclusão é 50", ws.taxaDeConclusao() === 50);
+verificar("atividade sem checklist pode ser concluída manualmente", lista.estaConcluido());
 
-verificar(
-    "concluir seminário com etapas pendentes lança erro",
-    lancaErro(() => seminario.marcarComoConcluida())
-);
+//tentativa de conclusão com etapas pendentes
+verificar("concluir seminário com etapas pendentes lança erro", lancaErro(() => seminario.marcarComoConcluida()));
+
+//conclusão automática ao entregar todas as etapas
 seminario.marcarEtapaComoEntregue(0);
+verificar("seminário continua pendente enquanto falta uma etapa", !seminario.estaConcluido());
 seminario.marcarEtapaComoEntregue(1);
-verificar("seminário concluído ao entregar todas as etapas", seminario.estaConcluido());
+verificar("seminário concluído automaticamente após entregar todas as etapas", seminario.estaConcluido());
 verificar("taxa de conclusão é 100", ws.taxaDeConclusao() === 100);
+
+//reabertura do seminário
+seminario.desmarcarComoConcluida();
+verificar("reabrir seminário remove a conclusão", !seminario.estaConcluido());
+verificar("reabri seminário desmarca todas as etapas", seminario.getEtapas().every(etapa => !etapa.entregue))
+verificar("taxa volta para 50", ws.taxaDeConclusao() === 50);

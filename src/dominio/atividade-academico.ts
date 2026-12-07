@@ -50,8 +50,16 @@ export class AtividadePratica extends ItemAcademico implements AcoesAtividadePra
             throw new Error("O link de entrega deve usar HTTP ou HTTPS.");
         }
         return url.href;
-    }
 
+    }
+    override desmarcarComoConcluida(): void {
+        this.dataConclusao = undefined;
+
+        for (const passo of this.checklist){
+            passo.feita = false;
+        }
+    }
+    
     obterCategoria(): string {
         return "Atividade Prática"; 
     }
@@ -96,17 +104,27 @@ export class AtividadePratica extends ItemAcademico implements AcoesAtividadePra
         if (!Number.isInteger(indice) || indice < 0 || indice >= this.checklist.length) {
             throw new Error("Passo inexistente.");
         }
+        if(this.estaConcluido()){
+            throw new Error("Reabra a atividade antes de alterar o checklist.");
+        }
 
         this.checklist[indice].feita = feita;
+        
+        if(this.checklist.length > 0 && this.checklist.every(passo => passo.feita)){
+            this.marcarComoConcluida();
+        }
     }
 
     marcarComoConcluida(agora: Date = new Date()): void {
+        if(this.checklist.length > 0 && !this.checklist.every(passo => passo.feita)){
+            throw new Error("Todos os itens do checklist devem ser concluídos antes de finalizar a atividade.");
+        }
         if (!this.estaConcluido()){
              this.registrarConclusao(agora);
         }
     }
 
-    private registrarConclusao(data: Date): void {
+    protected registrarConclusao(data: Date): void {
         const conclusao: Date = dataValida(data);
 
         if (conclusao < this.dataCriacao){

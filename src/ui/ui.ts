@@ -182,7 +182,8 @@ function criarLinhaPasso(
     indice: number,
     legenda: string,
     marcado: boolean,
-    aoMarcar: (valor: boolean) => void
+    aoMarcar: (valor: boolean) => void,
+    desabilitado: boolean = false
 ): void {
     const label = document.createElement("label");
     label.className = "block text-sm";
@@ -192,7 +193,7 @@ function criarLinhaPasso(
     checkbox.dataset.idx = String(indice);
     checkbox.dataset.tipo = tipo;
     checkbox.checked = marcado;
-    if (tipo === "etapa" && marcado) {
+    if (tipo === "etapa" && marcado || desabilitado) {
         checkbox.disabled = true;
     }
 
@@ -239,7 +240,8 @@ function criarCartaoItem(workspace: Workspace, item: AcoesItemAcademico): HTMLEl
             const passo = checklist[i];
             criarLinhaPasso(containerPassos, "checklist", i, passo.descricao, passo.feita, function (valor) {
                 item.definirPasso(i, valor);
-            });
+            },
+            item.estaConcluido());
         }
 
         const linkEntrega = item.obterLinkEntrega();
@@ -278,11 +280,20 @@ function criarCartaoItem(workspace: Workspace, item: AcoesItemAcademico): HTMLEl
         };
     }
 
-    if (item.exigeEntrega() && !item.estaConcluido()) {
+    if (item.exigeEntrega()) {
         botaoConcluir.hidden = false;
+        
+        botaoConcluir.textContent = item.estaConcluido()
+           ? "Reabrir atividade"
+           : "Marcar como concluída";
+
         botaoConcluir.onclick = function () {
             executarESalvar(function () {
-                item.marcarComoConcluida();
+                if(item.estaConcluido()){
+                    item.desmarcarComoConcluida();
+                } else {
+                    item.marcarComoConcluida();
+                }
             });
         };
     } else {
@@ -574,6 +585,7 @@ function voltarAoDashboard(evento: Event): void {
 }
 pegarElemento("logo").onclick = voltarAoDashboard;
 pegarElemento("nav-dashboard").onclick = voltarAoDashboard;
+pegarElemento("btn-voltar-dashboard").onclick = voltarAoDashboard;
 
 pegarElemento("btn-excluir-disciplina").onclick = function () {
     if (disciplinaAtual !== undefined && confirm("Excluir esta disciplina e todos os seus itens?")) {

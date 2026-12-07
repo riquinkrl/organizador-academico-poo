@@ -81,6 +81,9 @@ export abstract class ItemAcademico implements AcoesItemAcademico {
     marcarComoConcluida(agora?: Date): void {
         throw new Error("Este tipo de item não pode ser concluído.");
     }
+    desmarcarComoConcluida(): void {
+        throw new Error ("Este tipo de item não pode ser reaberto.");
+    }
 
     abstract obterCategoria(): string;
     abstract estaPendente(agora?: Date): boolean;

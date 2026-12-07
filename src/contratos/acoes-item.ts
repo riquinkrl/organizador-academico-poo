@@ -12,6 +12,7 @@ export interface AcoesItemAcademico {
     obterExibicaoFormatada(): string;
     verificarSeAtrasada(agora?: Date): boolean;
     marcarComoConcluida(agora?: Date): void;
+    desmarcarComoConcluida(): void;
     estaConcluido(): boolean;
     estaFixado(): boolean;
     exigeEntrega(): boolean;

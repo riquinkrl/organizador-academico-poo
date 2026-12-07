@@ -19,28 +19,24 @@ export function salvarEstudante(estudante: Estudante): void {
 
 // Carrega o estudante salvo no LocalStorage
 export function carregarEstudante(): Estudante {
-    const dadosSalvos = localStorage.getItem(CHAVE_LOCAL_STORAGE);
+ try{
+     const dadosSalvos = localStorage.getItem(CHAVE_LOCAL_STORAGE);
 
-    // Se não houver dados salvos, cria o cenário inicial
-    if (dadosSalvos === null) {
+     // Se não houver dados salvos, cria o cenário inicial
+     if (dadosSalvos === null) {
         return criarCenarioInicial();
-    }
+     }
+    
+     const dados = JSON.parse(dadosSalvos) as DadosEstudante;
 
-    try {
-        const dados = JSON.parse(dadosSalvos) as DadosEstudante;
-
-        return converterJSONParaEstudante(dados);
+     return converterJSONParaEstudante(dados);
 
     } catch (erro) {
         console.error(
             "Erro ao carregar os dados salvos:",
             erro
         );
-
-        // Remove os dados inválidos e inicia novamente
-        localStorage.removeItem(CHAVE_LOCAL_STORAGE);
-
-        return criarCenarioInicial();
+        throw new Error("Não foi possível carregar os dados salvos.");
     }
 }
 

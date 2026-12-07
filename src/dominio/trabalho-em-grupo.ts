@@ -31,7 +31,45 @@ export class TrabalhoEmGrupo extends AtividadePratica implements AcoesTrabalhoEm
             }
         }
     }
+    
+    override desmarcarComoConcluida(): void {
+        super.desmarcarComoConcluida();
 
+        for(const etapa of this.etapas){
+            etapa.entregue = false;
+        }
+    }
+    
+    override marcarComoConcluida(agora: Date = new Date()): void {
+        if(this.contarEtapasEntregues() != this.etapas.length){
+            throw new Error("Todas as etapas devem ser entregues antes de concluir o trabalho.");
+        }
+        if(!this.estaConcluido()){
+            this.registrarConclusao(agora);
+        }
+    }
+
+    marcarEtapaComoEntregue(indice: number, agora: Date = new Date()): void {
+        if (!Number.isInteger(indice) || indice < 0 || indice >= this.etapas.length) {
+            throw new Error("Etapa inexistente.");
+        }
+        const etapa = this.etapas[indice];
+
+        if (etapa.entregue) {
+            throw new Error("A etapa já foi entregue.");
+        }
+
+        etapa.entregue = true;
+
+        if(this.contarEtapasEntregues() === this.etapas.length){
+            try{
+               this.marcarComoConcluida(agora);
+            } catch( erro){
+                etapa.entregue = false;
+                throw erro;
+            }
+        }
+    }
 
     override obterCategoria(): string {
         return "Trabalho em Grupo";
@@ -44,13 +82,7 @@ export class TrabalhoEmGrupo extends AtividadePratica implements AcoesTrabalhoEm
         return `${super.obterExibicaoFormatada()} · ${situacao}`;
     }
 
-    override marcarComoConcluida(agora: Date = new Date()): void {
-        if (this.contarEtapasEntregues() < this.etapas.length) {
-            throw new Error("Todas as etapas devem ser entregues antes de concluir o trabalho.");
-        }
-        super.marcarComoConcluida(agora);
-    }
-
+  
     adicionarColega(nome: string): void {
         const nomeLimpo: string = textoObrigatorio(nome, "o nome do colega de equipe");
         this.colegasDeEquipe.push(nomeLimpo);
@@ -75,21 +107,6 @@ export class TrabalhoEmGrupo extends AtividadePratica implements AcoesTrabalhoEm
         this.etapas.push(etapa);
     }
 
-    marcarEtapaComoEntregue(indice: number, agora: Date = new Date()): void {
-        if (!Number.isInteger(indice) || indice < 0 || indice >= this.etapas.length) {
-            throw new Error("Etapa inexistente.");
-        }
-        const etapa: EtapaTrabalho = this.etapas[indice];
-        if (etapa.entregue) {
-            throw new Error("A etapa já foi entregue.");
-        }
-
-        const faltamEntregar: number = this.etapas.length - this.contarEtapasEntregues();
-        if (faltamEntregar === 1) {
-            super.marcarComoConcluida(agora);
-        }
-        etapa.entregue = true;
-    }
 
     private contarEtapasEntregues(): number {
         let entregues: number = 0;
@@ -125,4 +142,56 @@ export class TrabalhoEmGrupo extends AtividadePratica implements AcoesTrabalhoEm
         }
         return copia;
     }
+    criarVersaoEditadaGrupo(
+        titulo: string,
+        descricao: string,
+        prazo: Date,
+        papelDoAluno: string,
+        colegasDeEquipe: Array<string>,
+        etapas: Array<EtapaTrabalho>,
+        origem: Origem,
+        checklist: Array<Passo>,
+        linkEntrega?: string
+    ): TrabalhoEmGrupo {
+        const etapasAtuais = this.getEtapas();
+        const etapasAtualizadas = etapas.map((etapa) => {
+            const existente = etapasAtuais.find(
+            (item) =>
+                item.titulo === etapa.titulo &&
+                item.responsavel === etapa.responsavel
+        );
+
+        return {
+            titulo: etapa.titulo,
+            responsavel: etapa.responsavel,
+            entregue: existente?.entregue ?? false,
+        };
+    });
+
+    const novoTrabalho = new TrabalhoEmGrupo(
+        titulo,
+        descricao,
+        this.workspaceId,
+        prazo,
+        papelDoAluno,
+        colegasDeEquipe,
+        origem,
+        checklist,
+        linkEntrega,
+        {
+            id: this.id,
+            dataCriacao: this.getDataCriacao(),
+        }
+    );
+
+    for (const etapa of etapasAtualizadas) {
+        novoTrabalho.etapas.push({
+            titulo: etapa.titulo,
+            responsavel: etapa.responsavel,
+            entregue: etapa.entregue,
+        });
+}
+
+    return novoTrabalho;
+}
 }

@@ -14,6 +14,12 @@ function pegarElemento<T extends HTMLElement = HTMLElement>(id: string): T {
     }
     return el as T;
 }
+function mostrarMensagem(mensagem: string): void{
+    escreverTexto("titulo-modal-mensagem", "Atenção!");
+    escreverTexto("texto-modal-mensagem", mensagem);
+
+    pegarElemento<HTMLDialogElement>("modal-mensagem").showModal();
+}
 
 function escreverTexto(id: string, valor: string | number): void {
     pegarElemento(id).textContent = String(valor);
@@ -46,7 +52,7 @@ const botoesFiltro = Array.from(pegarElemento("filtros").getElementsByTagName("b
 
 function executarESalvar(acao: () => void): boolean {
     if (gravacaoBloqueada) {
-        alert("A gravação está bloqueada para preservar os dados anteriores. Use 'Restaurar cenário inicial' para substituí-los explicitamente.");
+        mostrarMensagem("A gravação está bloqueada para preservar os dados anteriores. Use 'Restaurar cenário inicial' para substituí-los explicitamente.");
         atualizarTela();
         return false;
     }
@@ -55,7 +61,7 @@ function executarESalvar(acao: () => void): boolean {
     try {
         copiaAnterior = copiarEstudante(estudante);
     } catch {
-        alert("Não foi possível preparar a alteração. Os dados foram mantidos.");
+        mostrarMensagem("Não foi possível preparar a alteração. Os dados foram mantidos.");
         atualizarTela();
         return false;
     }
@@ -79,9 +85,9 @@ function executarESalvar(acao: () => void): boolean {
         filtroAtual = filtroAnterior;
         campoBuscaDisciplina.value = buscaAnterior;
         if (erro instanceof Error) {
-            alert(erro.message);
+            mostrarMensagem(erro.message);
         } else {
-            alert("Ocorreu um erro ao realizar a operação.");
+            mostrarMensagem("Ocorreu um erro ao realizar a operação.");
         }
         atualizarTela();
         return false;
@@ -726,13 +732,20 @@ pegarElemento("nav-dashboard").onclick = voltarAoDashboard;
 pegarElemento("btn-voltar-dashboard").onclick = voltarAoDashboard;
 
 pegarElemento("btn-excluir-disciplina").onclick = function () {
-    if (disciplinaAtual !== undefined && confirm("Excluir esta disciplina e todos os seus itens?")) {
-        const codigoParaExcluir = disciplinaAtual.codigo;
-        executarESalvar(function () {
-            estudante.removerWorkspace(codigoParaExcluir);
-            disciplinaAtual = undefined;
-        });
+    if (disciplinaAtual !== undefined){
+        pegarElemento<HTMLDialogElement>("modal-confirmar-exclusao").showModal();}};
+pegarElemento("btn-confirmar-exclusao").onclick = function () {
+    if (disciplinaAtual === undefined) {
+        pegarElemento<HTMLDialogElement>("modal-confirmar-exclusao").close();
+        return;
     }
+        const codigoParaExcluir = disciplinaAtual.codigo;
+        const sucesso = executarESalvar(function () {
+        estudante.removerWorkspace(codigoParaExcluir);
+        disciplinaAtual = undefined;
+    });
+
+    pegarElemento<HTMLDialogElement>("modal-confirmar-exclusao").close();
 };
 
 pegarElemento("btn-resetar-dados").onclick = function () {

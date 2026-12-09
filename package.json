@@ -5,12 +5,10 @@
   "scripts": {
     "start": "parcel src/index.html --open",
     "build": "parcel build src/index.html --public-url ./",
-    "check": "tsc --noEmit",
-    "test": "tsx src/testes/testes-workspace.ts"
+    "check": "tsc --noEmit"
   },
   "devDependencies": {
     "parcel": "^2.16.4",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
 }

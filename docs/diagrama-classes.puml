@@ -1,0 +1,148 @@
+@startuml diagrama-classes
+title AcademiaFlow - Diagrama de Classes
+skinparam classAttributeIconSize 0
+hide circle
+interface AcoesAtividadePratica {
+  +calcularDiasRestantes(agora?: Date): number
+  +definirPasso(indice: number, feita: boolean): void
+}
+interface AcoesEstudante {
+  +adicionarWorkspace(workspace: Workspace): void
+  +removerWorkspace(codigo: string): void
+  +listarProximosPrazosDaSemana(agora?: Date): AcoesItemAcademico[]
+  +contarPendentesPorDisciplina(): ResumoDisciplina[]
+}
+interface AcoesItemAcademico {
+  +obterCategoria(): string
+  +estaPendente(agora?: Date): boolean
+  +obterExibicaoFormatada(): string
+  +marcarComoConcluida(agora?: Date): void
+  +estaConcluido(): boolean
+  +obterPrazo(): Date | undefined
+}
+interface AcoesLembrete {
+  +alternarFixacao(): void
+}
+interface AcoesTrabalhoEmGrupo {
+  +adicionarColega(nome: string): void
+  +adicionarEtapa(titulo: string, responsavel: string): void
+  +marcarEtapaComoEntregue(indice: number, agora?: Date): void
+  +calcularProgressoEquipe(): number
+}
+interface AcoesWorkspace {
+  +adicionarItem(item: AcoesItemAcademico): void
+  +removerItem(id: string): boolean
+  +listarPendentes(agora?: Date): Array<AcoesItemAcademico>
+  +taxaDeConclusao(): number
+  +ordenarPorPrazo(): Array<AcoesItemAcademico>
+}
+class AtividadePratica {
+  -dataLimite: Date {readOnly}
+  -dataConclusao?: Date
+  -checklist: Array<Passo> {readOnly}
+  -linkEntrega?: string {readOnly}
+  -origem: Origem {readOnly}
+  --
+  +desmarcarComoConcluida(): void
+  +obterCategoria(): string
+  +estaPendente(): boolean
+  +definirPasso(indice: number, feita: boolean): void
+  +marcarComoConcluida(agora?: Date): void
+  #registrarConclusao(data: Date): void
+  +verificarSeAtrasada(agora?: Date): boolean
+  +calcularDiasRestantes(agora?: Date): number
+  +obterExibicaoFormatada(): string
+}
+class Estudante {
+  -nome: string {readOnly}
+  -workspaces: Workspace[] {readOnly}
+  --
+  +adicionarWorkspace(workspace: Workspace): void
+  +buscarWorkspace(codigo: string): Workspace | undefined
+  +removerWorkspace(codigo: string): void
+  +listarEmAtraso(agora?: Date): AcoesItemAcademico[]
+  +contarPendentesPorDisciplina(): ResumoDisciplina[]
+  +listarProximosPrazosDaSemana(agora?: Date): AcoesItemAcademico[]
+}
+abstract class ItemAcademico {
+  #id: string {readOnly}
+  #titulo: string {readOnly}
+  #descricao: string {readOnly}
+  #dataCriacao: Date {readOnly}
+  #workspaceId: string {readOnly}
+  -{static} contador: number
+  --
+  +obterResumo(): string
+  +estaConcluido(): boolean
+  +obterPrazo(): Date | undefined
+  +marcarComoConcluida(agora?: Date): void
+  +{abstract} obterCategoria(): string
+  +{abstract} estaPendente(agora?: Date): boolean
+  +{abstract} obterExibicaoFormatada(): string
+}
+class Lembrete {
+  -dataAviso?: Date {readOnly}
+  -fixado: boolean
+  -etiqueta: string {readOnly}
+  --
+  +obterCategoria(): string
+  +estaPendente(agora?: Date): boolean
+  +obterExibicaoFormatada(): string
+  +estaFixado(): boolean
+  +alternarFixacao(): void
+}
+class TrabalhoEmGrupo {
+  -colegasDeEquipe: Array<string> {readOnly}
+  -papelDoAluno: string {readOnly}
+  -etapas: Array<EtapaTrabalho> {readOnly}
+  --
+  +marcarComoConcluida(agora?: Date): void
+  +marcarEtapaComoEntregue(indice: number, agora?: Date): void
+  +obterCategoria(): string
+  +obterExibicaoFormatada(): string
+  +adicionarColega(nome: string): void
+  +adicionarEtapa(titulo: string, responsavel: string): void
+  +calcularProgressoEquipe(): number
+}
+class Workspace {
+  -itens: Array<AcoesItemAcademico> {readOnly}
+  +codigo: string {readOnly}
+  +nome: string {readOnly}
+  +professor: string {readOnly}
+  +salaOuLink?: string {readOnly}
+  +horario?: string {readOnly}
+  --
+  +adicionarItem(item: AcoesItemAcademico): void
+  +buscarItem(id: string): AcoesItemAcademico | undefined
+  +removerItem(id: string): boolean
+  +substituirItem(id: string, novoItem: AcoesItemAcademico): void
+  +listarPendentes(agora?: Date): Array<AcoesItemAcademico>
+  +listarConcluidos(): Array<AcoesItemAcademico>
+  +listarAtrasados(agora?: Date): Array<AcoesItemAcademico>
+  +taxaDeConclusao(): number
+  +ordenarPorPrazo(): Array<AcoesItemAcademico>
+}
+class Passo <<type>> {
+  +descricao: string
+  +feita: boolean
+}
+class Etapa <<type>> {
+  +titulo: string
+  +responsavel: string
+  +entregue: boolean
+}
+ItemAcademico <|-- AtividadePratica
+ItemAcademico <|-- Lembrete
+AtividadePratica <|-- TrabalhoEmGrupo
+AcoesAtividadePratica <|-- AcoesTrabalhoEmGrupo
+AcoesItemAcademico <|.. ItemAcademico
+AcoesAtividadePratica <|.. AtividadePratica
+AcoesLembrete <|.. Lembrete
+AcoesTrabalhoEmGrupo <|.. TrabalhoEmGrupo
+AcoesEstudante <|.. Estudante
+AcoesWorkspace <|.. Workspace
+Estudante o-- "0..*" Workspace : workspaces
+Workspace o-- "0..*" AcoesItemAcademico : itens
+AtividadePratica *-- "0..*" Passo : checklist
+TrabalhoEmGrupo *-- "0..*" Etapa : etapas
+@enduml
